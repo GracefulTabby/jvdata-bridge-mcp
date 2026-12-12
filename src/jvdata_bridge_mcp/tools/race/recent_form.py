@@ -12,7 +12,13 @@ from jvdata_bridge_mcp.tools._runtime import fetch_rows
 from jvdata_bridge_mcp.tools._text import clean_person_name, clean_whitespace
 from jvdata_bridge_mcp.tools.pace._normalization import normalized_running_style_sql
 from jvdata_bridge_mcp.tools.race._class_facts import OfficialClassFact, class_join_sql
-from jvdata_bridge_mcp.tools.race._laps import lap_segment_lengths
+from jvdata_bridge_mcp.tools.race._laps import (
+    classify_lap_regime,
+    compute_pci,
+    compute_rpci,
+    final_furlong_deceleration,
+    lap_segment_lengths,
+)
 
 RaceCode = Annotated[str, Field(description="対象レースを識別する16桁のレースコード")]
 RecentRuns = Annotated[int, Field(description="集計対象にする直近走数")]
@@ -53,6 +59,13 @@ class RaceRecentFormItem(BaseModel):
     winner_to_second_margin_seconds: float | None = None
     front_3f: float | None = Field(default=None, description="過去レースの前半3F。秒")
     back_3f: float | None = Field(default=None, description="過去レースの上がり3F。秒")
+    rpci: float | None = Field(default=None, description="過去レース全体のRPCI（52超=瞬発力戦、48未満=持続消耗戦）")
+    lap_regime: str | None = Field(
+        default=None, description="RPCIに基づくラップ構造（sustained_pace / balanced_pace / closing_sprint）"
+    )
+    final_furlong_deceleration_seconds: float | None = Field(
+        default=None, description="ラスト1F減速幅（L1-L2秒。負値=終盤加速ラップ、正値=減速ラップ）"
+    )
     race_laps: list[float | None] | None = None
     track_code: str | None = None
     lap_segment_lengths_meters: list[int] | None = None
@@ -63,6 +76,9 @@ class RaceRecentFormItem(BaseModel):
     elapsed_seconds: float | None = Field(default=None, description="走破タイム。秒")
     time_difference_seconds: float | None = Field(default=None, description="勝馬とのタイム差。秒")
     last_three_furlongs_seconds: float | None = Field(default=None, description="上がり3ハロン。秒")
+    pci: float | None = Field(
+        default=None, description="当該馬の個体PCI（50超=後半加速瞬発型、50未満=前半負荷持続型）"
+    )
     corner_1_position: int | None = Field(default=None, description="1コーナー通過順位")
     corner_2_position: int | None = Field(default=None, description="2コーナー通過順位")
     corner_3_position: int | None = Field(default=None, description="3コーナー通過順位")
@@ -277,9 +293,22 @@ def build_race_recent_form_facts_tool(database: JvDataDatabase) -> Callable[...,
             row["margin_name"] = clean_whitespace(row.get("margin_name"))
             coverage[str(row["horse_number"])] = row.pop("condition_coverage", {})
             lengths = lap_segment_lengths(row.get("distance_meters"), row.get("track_code"))
-            row["lap_segment_lengths_meters"] = (
-                lengths if lengths and len(row.get("race_laps") or []) == len(lengths) else None
+            laps_raw = row.get("race_laps") or []
+            row["lap_segment_lengths_meters"] = lengths if lengths and len(laps_raw) == len(lengths) else None
+            dist_m = int(row["distance_meters"]) if row.get("distance_meters") is not None else None
+            t_code = str(row["track_code"]) if row.get("track_code") is not None else None
+            back_3f_val = float(row["back_3f"]) if row.get("back_3f") is not None else None
+            elapsed_val = float(row["elapsed_seconds"]) if row.get("elapsed_seconds") is not None else None
+            l3f_val = (
+                float(row["last_three_furlongs_seconds"])
+                if row.get("last_three_furlongs_seconds") is not None
+                else None
             )
+            rpci_val = compute_rpci(dist_m, t_code, laps_raw, back_3f_seconds=back_3f_val)
+            row["rpci"] = rpci_val
+            row["lap_regime"] = classify_lap_regime(rpci_val)
+            row["final_furlong_deceleration_seconds"] = final_furlong_deceleration(dist_m, t_code, laps_raw)
+            row["pci"] = compute_pci(dist_m, elapsed_val, l3f_val, t_code) if row.get("is_finisher") is True else None
         return RaceRecentFormFactsOutput(
             runs=[r for r in rows if r["run_number"] <= bounded],
             condition_runs=[r for r in rows if any(x != "recent" for x in r.get("selection_reasons", []))],

@@ -212,7 +212,16 @@ def _share_race_and_class_facts(
             continue
         key = f"jra-race:{code}"
         shared = facts.setdefault(key, {"race_code": code})
-        for name in ("race_laps", "lap_segment_lengths_meters", "lap_source", "field_size", "track_condition"):
+        for name in (
+            "race_laps",
+            "lap_segment_lengths_meters",
+            "lap_source",
+            "rpci",
+            "lap_regime",
+            "final_furlong_deceleration_seconds",
+            "field_size",
+            "track_condition",
+        ):
             if name in fact:
                 shared.setdefault(name, fact.pop(name))
         fact["race_fact_id"] = key

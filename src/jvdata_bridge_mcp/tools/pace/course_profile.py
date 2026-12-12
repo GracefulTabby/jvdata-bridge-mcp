@@ -14,7 +14,7 @@ from jvdata_bridge_mcp.tools._runtime import fetch_rows
 from jvdata_bridge_mcp.tools._text import clean_whitespace
 from jvdata_bridge_mcp.tools.pace._configuration import course_configuration
 from jvdata_bridge_mcp.tools.race._class_facts import class_join_sql, source_race_key_sql
-from jvdata_bridge_mcp.tools.race._laps import lap_window_comparison
+from jvdata_bridge_mcp.tools.race._laps import classify_lap_regime, lap_window_comparison
 
 RaceCode = Annotated[str, Field(description="対象レースを識別する16桁のレースコード")]
 
@@ -39,6 +39,15 @@ class PaceCourseProfileItem(BaseModel):
     average_first_four_furlongs: float | None = Field(default=None, description="平均前半4ハロン。秒")
     average_last_three_furlongs: float | None = Field(default=None, description="平均上がり3ハロン。秒")
     average_last_four_furlongs: float | None = Field(default=None, description="平均上がり4ハロン。秒")
+    average_rpci: float | None = Field(
+        default=None, description="平均RPCI（52超=瞬発力戦傾向、48未満=持続消耗戦傾向）"
+    )
+    course_lap_character: str | None = Field(
+        default=None, description="平均RPCIに基づくコースラップ特性（sustained_pace / balanced_pace / closing_sprint）"
+    )
+    average_final_furlong_deceleration_seconds: float | None = Field(
+        default=None, description="平均ラスト1F減速幅（L1-L2秒。負値=加速、正値=減速）"
+    )
     average_starters: float | None = Field(default=None, description="平均出走頭数")
     reference_scope: str = "same_venue_track_distance; caller_filters; broad_age_class_unless_specified"
     lap_windows: dict[str, dict[str, object]] = Field(default_factory=dict)
@@ -76,6 +85,44 @@ WITH target AS (
     SELECT venue_code, distance_meters, track_code, race_date
     FROM jv_data.races
     WHERE race_id = :race_code
+), eligible_races AS MATERIALIZED (
+    SELECT r.*
+    FROM jv_data.races AS r
+    CROSS JOIN target AS t
+    WHERE r.venue_code = t.venue_code
+      AND r.distance_meters = t.distance_meters
+      AND r.track_code = t.track_code
+      AND r.race_id <> :race_code
+      AND {before_target_race_sql("r", "t.race_date")}
+      AND r.is_complete_result IS TRUE AND r.starters > 0
+      AND r.data_stage_code IN ('4','5','6','7')
+      AND (:lookback_days = 0 OR r.race_date >= t.race_date - :lookback_days)
+      AND (:history_start_date = '' OR r.race_date >= CAST(NULLIF(:history_start_date, '') AS date))
+      AND (:ground = '' OR CASE WHEN r.track_name LIKE '%芝%' THEN r.turf_condition_name ELSE r.dirt_condition_name END = :ground)
+      AND (:grade_code = '' OR r.grade_code = :grade_code)
+      AND (CAST(:horse_age AS int) IS NULL OR EXISTS (SELECT 1 FROM jv_mart.race_cards c
+           WHERE c.race_id = r.race_id AND c.horse_age = :horse_age))
+      AND (:condition_code = '' OR EXISTS (SELECT 1 FROM jv_data.source_field_values s
+           WHERE s.record_type = 'RA' AND s.natural_key =
+              replace(jsonb_build_object('f004',substring(r.race_id FROM 1 FOR 4), 'f005',substring(r.race_id FROM 5 FOR 4),
+                  'f006',substring(r.race_id FROM 9 FOR 2), 'f007',substring(r.race_id FROM 11 FOR 2),
+                  'f008',substring(r.race_id FROM 13 FOR 2), 'f009',substring(r.race_id FROM 15 FOR 2))::text,' ','')
+             AND s.field_name = '競走条件コード 最若年条件' AND s.value_text = :condition_code))
+), lap_metrics AS MATERIALIZED (
+    SELECT
+        l.race_id,
+        SUM(l.lap_seconds)::double precision AS total_lap_seconds,
+        COUNT(*)::int AS lap_count,
+        MAX(l.lap_seconds) FILTER (
+            WHERE l.lap_number = (SELECT (distance_meters / 200) + CASE WHEN distance_meters % 200 > 0 THEN 1 ELSE 0 END FROM target)
+        )::double precision AS lap_l1,
+        MAX(l.lap_seconds) FILTER (
+            WHERE l.lap_number = (SELECT (distance_meters / 200) + CASE WHEN distance_meters % 200 > 0 THEN 1 ELSE 0 END - 1 FROM target)
+        )::double precision AS lap_l2
+    FROM jv_data.race_laps AS l
+    WHERE l.race_id = ANY(ARRAY(SELECT race_id FROM eligible_races))
+      AND l.lap_seconds > 0
+    GROUP BY l.race_id
 )
 SELECT
     r.venue_code AS racecourse_code,
@@ -97,28 +144,29 @@ SELECT
     ROUND(AVG(NULLIF(r.first_four_furlongs_seconds,0))::numeric, 3) AS average_first_four_furlongs,
     ROUND(AVG(NULLIF(r.last_three_furlongs_seconds,0))::numeric, 3) AS average_last_three_furlongs,
     ROUND(AVG(NULLIF(r.last_four_furlongs_seconds,0))::numeric, 3) AS average_last_four_furlongs,
+    ROUND(AVG(
+        CASE
+            WHEN left(r.track_code, 1) IN ('1', '2')
+             AND r.distance_meters > 600
+             AND NULLIF(r.last_three_furlongs_seconds, 0) > 0
+             AND lm.total_lap_seconds > r.last_three_furlongs_seconds
+             AND lm.lap_count = (r.distance_meters / 200) + CASE WHEN r.distance_meters % 200 > 0 THEN 1 ELSE 0 END
+            THEN (((lm.total_lap_seconds - r.last_three_furlongs_seconds) * 600.0 / (r.distance_meters - 600))
+                  / r.last_three_furlongs_seconds) * 100.0 - 50.0
+        END
+    )::numeric, 2) AS average_rpci,
+    ROUND(AVG(
+        CASE
+            WHEN left(r.track_code, 1) IN ('1', '2')
+             AND r.distance_meters >= 800
+             AND lm.lap_count = (r.distance_meters / 200) + CASE WHEN r.distance_meters % 200 > 0 THEN 1 ELSE 0 END
+             AND lm.lap_l1 IS NOT NULL AND lm.lap_l2 IS NOT NULL
+            THEN lm.lap_l1 - lm.lap_l2
+        END
+    )::numeric, 3) AS average_final_furlong_deceleration_seconds,
     ROUND(AVG(r.starters)::numeric, 3) AS average_starters
-FROM jv_data.races AS r
-CROSS JOIN target AS t
-WHERE r.venue_code = t.venue_code
-  AND r.distance_meters = t.distance_meters
-  AND r.track_code = t.track_code
-  AND r.race_id <> :race_code
-  AND {before_target_race_sql("r", "t.race_date")}
-  AND r.is_complete_result IS TRUE AND r.starters > 0
-  AND r.data_stage_code IN ('4','5','6','7')
-  AND (:lookback_days = 0 OR r.race_date >= t.race_date - :lookback_days)
-  AND (:history_start_date = '' OR r.race_date >= CAST(NULLIF(:history_start_date, '') AS date))
-  AND (:ground = '' OR CASE WHEN r.track_name LIKE '%芝%' THEN r.turf_condition_name ELSE r.dirt_condition_name END = :ground)
-  AND (:grade_code = '' OR r.grade_code = :grade_code)
-  AND (CAST(:horse_age AS int) IS NULL OR EXISTS (SELECT 1 FROM jv_mart.race_cards c
-       WHERE c.race_id = r.race_id AND c.horse_age = :horse_age))
-  AND (:condition_code = '' OR EXISTS (SELECT 1 FROM jv_data.source_field_values s
-       WHERE s.record_type = 'RA' AND s.natural_key =
-          replace(jsonb_build_object('f004',substring(r.race_id FROM 1 FOR 4), 'f005',substring(r.race_id FROM 5 FOR 4),
-              'f006',substring(r.race_id FROM 9 FOR 2), 'f007',substring(r.race_id FROM 11 FOR 2),
-              'f008',substring(r.race_id FROM 13 FOR 2), 'f009',substring(r.race_id FROM 15 FOR 2))::text,' ','')
-         AND s.field_name = '競走条件コード 最若年条件' AND s.value_text = :condition_code))
+FROM eligible_races AS r
+LEFT JOIN lap_metrics AS lm ON lm.race_id = r.race_id
 GROUP BY r.venue_code, r.distance_meters, r.track_code
 """
 
@@ -142,14 +190,14 @@ _MATCHED_SQL = _SQL.replace(
     "CROSS JOIN target AS t", "CROSS JOIN target AS t\n" + class_join_sql("r", "candidate_class") + _SYMBOL_JOIN
 )
 _MATCHED_SQL = _MATCHED_SQL.replace(
-    "GROUP BY r.venue_code",
+    "), lap_metrics AS MATERIALIZED (",
     """
-  AND COALESCE(r.grade_code, '') = :target_grade_code
-  AND (CAST(:target_female_only AS boolean) IS NULL OR (symbol.race_symbol_name LIKE '%牝%' AND symbol.race_symbol_name NOT LIKE '%牡%' AND symbol.race_symbol_name NOT LIKE '%せん%') = :target_female_only)
-  AND (SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb)
-       FROM jsonb_each(candidate_class.class_fact -> 'condition_codes_by_age')
-       WHERE key <> 'youngest' AND value <> '"000"'::jsonb) = CAST(:target_condition_codes AS jsonb)
-GROUP BY r.venue_code
+      AND COALESCE(r.grade_code, '') = :target_grade_code
+      AND (CAST(:target_female_only AS boolean) IS NULL OR (symbol.race_symbol_name LIKE '%牝%' AND symbol.race_symbol_name NOT LIKE '%牡%' AND symbol.race_symbol_name NOT LIKE '%せん%') = :target_female_only)
+      AND (SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb)
+           FROM jsonb_each(candidate_class.class_fact -> 'condition_codes_by_age')
+           WHERE key <> 'youngest' AND value <> '"000"'::jsonb) = CAST(:target_condition_codes AS jsonb)
+), lap_metrics AS MATERIALIZED (
 """,
 )
 
@@ -241,6 +289,8 @@ def build_race_pace_course_profile_tool(database: JvDataDatabase) -> Callable[..
         elif include_matched_reference:
             status = "target_age_conditions_unknown"
         for row in rows + matched:
+            avg_rpci = float(row["average_rpci"]) if row.get("average_rpci") is not None else None
+            row["course_lap_character"] = classify_lap_regime(avg_rpci)
             row["lap_windows"] = {
                 "three": lap_window_comparison(row.get("distance_meters"), row.get("track_code"), 3),
                 "four": lap_window_comparison(row.get("distance_meters"), row.get("track_code"), 4),

@@ -80,7 +80,14 @@ def test_direct_meeting_does_not_require_opponent_in_top_three() -> None:
 
 
 def test_odd_distance_laps_and_jump_do_not_invent_600m_opening() -> None:
-    from jvdata_bridge_mcp.tools.race._laps import lap_segment_lengths, opening_segment_meters
+    from jvdata_bridge_mcp.tools.race._laps import (
+        classify_lap_regime,
+        compute_pci,
+        compute_rpci,
+        final_furlong_deceleration,
+        lap_segment_lengths,
+        opening_segment_meters,
+    )
 
     assert lap_segment_lengths(1700, "24") == [100] + [200] * 8
     assert opening_segment_meters(1700, "24", 3) == 500
@@ -88,3 +95,18 @@ def test_odd_distance_laps_and_jump_do_not_invent_600m_opening() -> None:
     assert opening_segment_meters(1800, "24", 3) == 600
     assert opening_segment_meters(2860, "54", 3) is None
     assert lap_segment_lengths(1000, None) is None
+
+    # 東京芝2000m 1:58.0 (118.0s), 上がり33.5s -> 前半1400m=84.5s (3F換算36.214s) -> PCI = 58.1
+    assert compute_pci(2000, 118.0, 33.5, "11") == 58.1
+    # 中山ダ1200m 1:11.0 (71.0s), 上がり37.0s -> 前半600m=34.0s -> PCI = 41.89
+    assert compute_pci(1200, 71.0, 37.0, "24") == 41.89
+    # 障害競走はPCI/RPCI算出対象外
+    assert compute_pci(2860, 190.0, 38.0, "54") is None
+
+    tokyo_laps = [12.7, 11.4, 12.1, 12.3, 12.2, 12.0, 11.8, 11.3, 11.1, 11.1]
+    rpci = compute_rpci(2000, "11", tokyo_laps)
+    assert rpci == 58.1
+    assert classify_lap_regime(rpci) == "closing_sprint"
+    assert final_furlong_deceleration(2000, "11", tokyo_laps) == 0.0
+    accel_laps = [*tokyo_laps[:-2], 11.4, 11.0]
+    assert final_furlong_deceleration(2000, "11", accel_laps) == -0.4

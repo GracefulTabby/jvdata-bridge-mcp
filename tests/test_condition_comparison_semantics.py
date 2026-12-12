@@ -47,3 +47,38 @@ def test_unknown_layout_and_no_history_are_unknown() -> None:
     assert missing.race_class.change == "unknown"
     assert missing.race_class.comparable is None
     assert missing.surface.changed is None
+
+
+def test_frame_shift_campaign_index_and_shock_tags() -> None:
+    row = dict(
+        race_date="2026-12-13",
+        previous_race_date="2026-11-29",
+        current_track="平地 ダート 右回り",
+        previous_track_name="平地 芝 右回り",
+        previous_race_code="2026112905050911",
+        horse_id="h1",
+        current_class_name="2勝クラス",
+        previous_class_name="2勝クラス",
+        current_distance=1200,
+        previous_distance=1600,
+        current_assigned_weight=55.0,
+        previous_assigned_weight=57.0,
+        current_frame_number=2,
+        previous_frame_number=7,
+        previous_time_difference_seconds=0.1,
+        prior_campaign_starts=1,
+        career={"stored_jra_starts": 5, "same_surface_starts": 0, "same_surface_distance_starts": 0},
+    )
+    change = _build_condition_changes(row, _make_last_start(row))
+    assert change.frame.current == 2 and change.frame.previous == 7
+    assert change.frame.delta == -5 and change.frame.direction == "内枠替わり"
+    assert change.starts_in_current_campaign == 2
+    assert set(change.condition_shock_tags) == {
+        "distance_shortening_200m_plus",
+        "surface_switch_turf_to_dirt",
+        "weight_drop_2kg_plus",
+        "outer_to_inner_frame_shift",
+        "second_run_after_60d_jra_gap",
+        "tight_turnaround_after_close_effort",
+        "first_stored_jra_surface",
+    }

@@ -11,6 +11,7 @@ from jvdata_bridge_mcp.tools._people import venue_code as resolve_venue_code
 from jvdata_bridge_mcp.tools._race_boundary import RaceBoundary, RaceCode, before_boundary_sql, resolve_race_boundary
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
 from jvdata_bridge_mcp.tools._text import clean_whitespace, surface_from_track
+from jvdata_bridge_mcp.tools.race._laps import classify_lap_regime
 
 RacecourseCode = Annotated[str, Field(description="競馬場コード（01..10）または競馬場名。race_code指定時は省略可")]
 Distance = Annotated[int, Field(description="距離（m）。race_code指定時は省略可")]
@@ -34,6 +35,12 @@ class CourseInsightSummary(BaseModel):
     evidence_end_date: str | None = None
     average_first_three_furlongs: float | None = Field(default=None, description="平均前半3ハロン。秒")
     average_last_three_furlongs: float | None = Field(default=None, description="平均上がり3ハロン。秒")
+    average_rpci: float | None = Field(
+        default=None, description="平均RPCI（52超=瞬発力戦傾向、48未満=持続消耗戦傾向）"
+    )
+    course_lap_character: str | None = Field(
+        default=None, description="平均RPCIに基づくコースラップ特性（sustained_pace / balanced_pace / closing_sprint）"
+    )
     average_starters: float | None = Field(default=None, description="平均出走頭数")
 
 
@@ -48,6 +55,7 @@ class PaceRegimeInsight(BaseModel):
     share: float | None = Field(default=None, description="構成比（0〜1）")
     avg_first_3f: float | None = Field(default=None, description="平均前半3F。秒")
     avg_last_3f: float | None = Field(default=None, description="平均上がり3F。秒")
+    avg_rpci: float | None = Field(default=None, description="該当ペース区分での平均RPCI")
     avg_winner_last_3f: float | None = Field(default=None, description="勝ち馬平均上がり3F。秒")
     winner_forward_rate: float | None = Field(default=None, description="勝ち馬が逃げ・先行だった割合（0〜1）")
     winner_closer_rate: float | None = Field(default=None, description="勝ち馬が差し・追込だった割合（0〜1）")
@@ -120,7 +128,15 @@ WITH scoped_races AS MATERIALIZED (
         CASE WHEN r.track_name LIKE '%芝%' THEN r.turf_condition_name ELSE r.dirt_condition_name END AS ground,
         win.elapsed_seconds AS winning_time_seconds,
         win.last_three_furlongs_seconds AS winner_last_3f,
-        win.running_style_code AS winner_style_code
+        win.running_style_code AS winner_style_code,
+        CASE
+            WHEN left(r.track_code, 1) IN ('1', '2')
+             AND r.distance_meters > 600
+             AND NULLIF(r.last_three_furlongs_seconds, 0) > 0
+             AND win.elapsed_seconds > NULLIF(r.last_three_furlongs_seconds, 0)
+            THEN (((win.elapsed_seconds - r.last_three_furlongs_seconds) * 600.0 / (r.distance_meters - 600))
+                  / r.last_three_furlongs_seconds) * 100.0 - 50.0
+        END AS rpci
     FROM jv_data.races AS r
     LEFT JOIN LATERAL (
         SELECT rr.elapsed_seconds, rr.last_three_furlongs_seconds, rr.running_style_code
@@ -152,7 +168,7 @@ WITH scoped_races AS MATERIALIZED (
         AVG(first_3f)::double precision AS val_a,
         AVG(last_3f)::double precision AS val_b,
         AVG(starters)::double precision AS val_c,
-        NULL::double precision AS val_d,
+        AVG(rpci)::double precision AS val_d,
         0::bigint AS count_a,
         0::bigint AS count_b,
         0::bigint AS count_c
@@ -171,7 +187,7 @@ WITH scoped_races AS MATERIALIZED (
         AVG(first_3f)::double precision AS val_a,
         AVG(last_3f)::double precision AS val_b,
         AVG(winner_last_3f)::double precision AS val_c,
-        NULL::double precision AS val_d,
+        AVG(rpci)::double precision AS val_d,
         COUNT(*) FILTER (WHERE winner_style_code IN ('1', '2'))::bigint AS count_a,
         COUNT(*) FILTER (WHERE winner_style_code IN ('3', '4'))::bigint AS count_b,
         COUNT(*) FILTER (WHERE winner_style_code IN ('1', '2', '3', '4'))::bigint AS count_c
@@ -329,6 +345,7 @@ def build_course_distance_insight_tool(database: JvDataDatabase) -> Callable[...
 
         summary_row = next((r for r in rows if r.get("section") == "summary"), None)
         track_name = clean_whitespace(summary_row.get("track_name") if summary_row else None) or target_track_name
+        avg_rpci = _round_or_none(summary_row.get("val_d") if summary_row else None, 2)
         course_meta = CourseInsightSummary(
             racecourse_code=resolved_venue,
             racecourse_name=clean_whitespace(summary_row.get("venue_name")) if summary_row else None,
@@ -341,6 +358,8 @@ def build_course_distance_insight_tool(database: JvDataDatabase) -> Callable[...
             evidence_end_date=str(summary_row["max_date"]) if summary_row and summary_row.get("max_date") else None,
             average_first_three_furlongs=_round_or_none(summary_row.get("val_a") if summary_row else None),
             average_last_three_furlongs=_round_or_none(summary_row.get("val_b") if summary_row else None),
+            average_rpci=avg_rpci,
+            course_lap_character=classify_lap_regime(avg_rpci),
             average_starters=_round_or_none(summary_row.get("val_c") if summary_row else None, 2),
         )
 
@@ -355,6 +374,7 @@ def build_course_distance_insight_tool(database: JvDataDatabase) -> Callable[...
                     share=round(int(r.get("race_count") or 0) / pace_total, 4) if pace_total > 0 else None,
                     avg_first_3f=_round_or_none(r.get("val_a")),
                     avg_last_3f=_round_or_none(r.get("val_b")),
+                    avg_rpci=_round_or_none(r.get("val_d"), 2),
                     avg_winner_last_3f=_round_or_none(r.get("val_c")),
                     winner_forward_rate=(
                         round(int(r["count_a"]) / int(r["count_c"]), 4) if int(r.get("count_c") or 0) > 0 else None
