@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._race_boundary import before_target_race_sql
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import clean_person_name, clean_whitespace
 from jvdata_bridge_mcp.tools.race._class_facts import OfficialClassFact, class_join_sql
 
 RaceCode = Annotated[str, Field(description="対象レースを識別する16桁のレースコード")]
@@ -176,7 +177,7 @@ class RaceConditionChangeItem(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    horse_number: str = Field(description="馬番")
+    horse_number: int = Field(description="馬番")
     horse_name: str | None = Field(default=None, description="馬名")
     horse_id: str = Field(description="競走馬ID")
     current_conditions: RaceCurrentConditions = Field(description="今回の条件")
@@ -709,8 +710,8 @@ def _make_last_start(row: dict[str, object]) -> RaceLastStart | None:
             third_corner=int(row["previous_corner_3"]) if row.get("previous_corner_3") is not None else None,
             fourth_corner=int(row["previous_corner_4"]) if row.get("previous_corner_4") is not None else None,
         ),
-        jockey_name=row.get("previous_jockey_name"),
-        trainer_name=row.get("previous_trainer_name"),
+        jockey_name=clean_person_name(row.get("previous_jockey_name")),
+        trainer_name=clean_person_name(row.get("previous_trainer_name")),
         assigned_weight=(
             float(row["previous_assigned_weight"]) if row.get("previous_assigned_weight") is not None else None
         ),
@@ -779,7 +780,11 @@ def _build_condition_changes(row: dict[str, object], previous: RaceLastStart | N
     weight_change = (
         current_weight - previous_weight if current_weight is not None and previous_weight is not None else None
     )
-    jockey_changed = None if previous is None else row.get("current_jockey_name") != previous.jockey_name
+    jockey_changed = (
+        None
+        if previous is None
+        else clean_person_name(row.get("current_jockey_name")) != clean_person_name(previous.jockey_name)
+    )
     return RaceConditionChanges(
         distance=ConditionValueChange(
             current=current_distance,
@@ -793,17 +798,9 @@ def _build_condition_changes(row: dict[str, object], previous: RaceLastStart | N
         course_direction=_value_change(current_parts["direction"], previous_parts["direction"]),
         course_layout=_value_change(current_parts["layout"], previous_parts["layout"]),
         track_configuration=_value_change(current_track, previous_track),
-        racecourse=ConditionValueChange(
-            current=current_course,
-            previous=previous_course,
-            changed=(current_course != previous_course if previous_course is not None else None),
-        ),
+        racecourse=_value_change(current_course, previous_course),
         race_class=RaceClassChange(**class_change),
-        track_condition=ConditionValueChange(
-            current=current_condition,
-            previous=previous_condition,
-            changed=(current_condition != previous_condition if previous_condition is not None else None),
-        ),
+        track_condition=_value_change(current_condition, previous_condition),
         interval_days=interval_days,
         interval_category=_interval_category(interval_days),
         jockey_changed=jockey_changed,
@@ -865,13 +862,13 @@ def build_race_condition_change_facts_tool(database: JvDataDatabase) -> Callable
             ]
             items.append(
                 RaceConditionChangeItem(
-                    horse_number=f"{int(row['horse_number']):02d}",
-                    horse_name=row.get("horse_name"),
+                    horse_number=int(row["horse_number"]),
+                    horse_name=clean_whitespace(row.get("horse_name")),
                     horse_id=str(row["horse_id"]),
                     current_conditions=RaceCurrentConditions(
                         class_fact=row.get("current_class_fact"),
-                        jockey_name=row.get("current_jockey_name"),
-                        trainer_name=row.get("current_trainer_name"),
+                        jockey_name=clean_person_name(row.get("current_jockey_name")),
+                        trainer_name=clean_person_name(row.get("current_trainer_name")),
                         assigned_weight=(
                             float(row["current_assigned_weight"])
                             if row.get("current_assigned_weight") is not None

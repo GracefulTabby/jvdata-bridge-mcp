@@ -357,7 +357,7 @@ WITH target AS MATERIALIZED (
     ) AS recent
     LEFT JOIN jockey_features AS jockey ON jockey.jockey_id = c.jockey_id
     LEFT JOIN trainer_features AS trainer ON trainer.trainer_id = c.trainer_id
-    JOIN speed_features AS speed ON speed.horse_id = c.horse_id
+    LEFT JOIN speed_features AS speed ON speed.horse_id = c.horse_id
     CROSS JOIN LATERAL (
         SELECT
             (
@@ -417,7 +417,13 @@ WITH target AS MATERIALIZED (
         PERCENT_RANK() OVER (ORDER BY f.jockey_form_raw) AS jockey_form_score,
         PERCENT_RANK() OVER (ORDER BY f.trainer_form_raw) AS trainer_form_score,
         PERCENT_RANK() OVER (ORDER BY f.horse_jockey_form_raw) AS horse_jockey_form_score,
-        PERCENT_RANK() OVER (ORDER BY f.speed_quality_raw) AS speed_quality_score
+        CASE
+            WHEN f.speed_quality_raw IS NULL THEN NULL
+            ELSE PERCENT_RANK() OVER (
+                PARTITION BY (f.speed_quality_raw IS NOT NULL)
+                ORDER BY f.speed_quality_raw
+            )
+        END AS speed_quality_score
     FROM raw_features AS f
 )
 """

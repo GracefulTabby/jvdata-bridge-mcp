@@ -39,6 +39,9 @@ class PastRaceTopThreeOpponent(BaseModel):
     result_status_code: str | None = None
     finish_position: int = Field(description="その過去レースでの着順")
     time_difference_seconds: float | None = Field(default=None, description="勝馬とのタイム差。秒")
+    subsequent_wins_before_target: int = Field(
+        default=0, description="この過去走より後かつ対象レース前に当該相手馬が記録したJRA勝利数"
+    )
     record_before_target: OpponentRecordBeforeTarget | None = Field(
         default=None, description="今回のレース日より前の確定完走成績。欠損時はnull"
     )
@@ -173,14 +176,39 @@ GROUP BY h.horse_id
 """
 
 
+_SUBSEQUENT_WINS_SQL = f"""
+WITH pairs AS MATERIALIZED (
+    SELECT DISTINCT ON (pair_key) pair_key, horse_id, CAST(since_date AS date) AS since_date
+    FROM jsonb_to_recordset(CAST(:pairs AS jsonb)) AS x(pair_key text, horse_id text, since_date text)
+), target AS (
+    SELECT race_date FROM jv_data.races WHERE race_id = :race_code
+)
+SELECT p.pair_key, COUNT(*)::int AS subsequent_wins
+FROM pairs AS p
+CROSS JOIN target AS t
+JOIN jv_mart.horse_runs AS h
+  ON h.horse_id = p.horse_id
+ AND h.race_date > p.since_date
+ AND {before_target_race_sql("h", "t.race_date")}
+ AND (h.is_final_result IS TRUE OR h.result_status_code = 'provisional_complete')
+ AND h.is_complete_result IS TRUE
+ AND h.is_starter IS TRUE
+ AND h.is_finisher IS TRUE
+ AND h.finish_position = 1
+GROUP BY p.pair_key
+"""
+
+
 def _items_from_rows(
     rows: list[dict[str, object]],
     records: dict[str, OpponentRecordBeforeTarget] | None = None,
+    subsequent_wins: dict[str, int] | None = None,
 ) -> list[RaceOpponentClassItem]:
     """同じ過去走の相手馬行を一つの説明可能なFactへ束ねる。"""
 
     grouped: dict[tuple[int, str], RaceOpponentClassItem] = {}
     opponent_records = records or {}
+    sub_wins = subsequent_wins or {}
     for row in rows:
         horse_number = int(row["horse_number"])
         past_race_code = str(row["past_race_code"])
@@ -238,6 +266,7 @@ def _items_from_rows(
                     ),
                     is_final_result=row.get("opponent_is_final_result"),
                     result_status_code=row.get("opponent_result_status_code"),
+                    subsequent_wins_before_target=sub_wins.get(f"{past_race_code}:{row['opponent_horse_id']}", 0),
                     record_before_target=opponent_records.get(str(row["opponent_horse_id"])),
                 )
             )
@@ -294,10 +323,33 @@ def build_race_opponent_class_facts_tool(database: JvDataDatabase) -> Callable[.
             )
             for row in record_rows
         }
+        import json
+
+        pairs_map: dict[str, dict[str, str]] = {}
+        for row in rows:
+            opp_id = row.get("opponent_horse_id")
+            pos = row.get("opponent_finish_position")
+            if opp_id is not None and isinstance(pos, int) and 1 <= pos <= 3:
+                pkey = f"{row['past_race_code']}:{opp_id}"
+                pairs_map.setdefault(
+                    pkey,
+                    {"pair_key": pkey, "horse_id": str(opp_id), "since_date": str(row["past_race_date"])},
+                )
+        sub_rows = (
+            await fetch_rows(
+                database,
+                _SUBSEQUENT_WINS_SQL,
+                {"race_code": race_code, "pairs": json.dumps(list(pairs_map.values()))},
+                statement_timeout_seconds=60,
+            )
+            if pairs_map
+            else []
+        )
+        subsequent_wins = {str(r["pair_key"]): int(r["subsequent_wins"]) for r in sub_rows}
         return RaceOpponentClassFactsOutput(
             race_code=race_code,
             recent_runs=bounded_runs,
-            items=_items_from_rows(rows, records),
+            items=_items_from_rows(rows, records, subsequent_wins),
         )
 
     return race_opponent_class_facts

@@ -125,6 +125,8 @@ def test_training_summary_resolves_every_cte_column_against_the_source_contract(
                     "course_code",
                     "quality_status",
                     "four_furlongs_seconds",
+                    "lap_400_200_seconds",
+                    "lap_200_0_seconds",
                     "source_sequence",
                 )
             },
