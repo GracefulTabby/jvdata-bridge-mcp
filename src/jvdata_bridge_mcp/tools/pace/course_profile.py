@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 from datetime import date
-from typing import Annotated, Callable
+from typing import Annotated, Callable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._race_boundary import before_target_race_sql
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import clean_whitespace
 from jvdata_bridge_mcp.tools.pace._configuration import course_configuration
 from jvdata_bridge_mcp.tools.race._class_facts import class_join_sql, source_race_key_sql
 from jvdata_bridge_mcp.tools.race._laps import lap_window_comparison
@@ -47,7 +48,7 @@ class CourseProfileOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
     lookback_days: int = Field(default=0, ge=0)
     history_start_date: date | None = None
-    ground: str = ""
+    ground: Literal["", "良", "稍重", "重", "不良"] = ""
     grade_code: str = ""
     condition_code: str = ""
     horse_age: int | None = Field(default=None, ge=2)
@@ -167,7 +168,7 @@ def build_race_pace_course_profile_tool(database: JvDataDatabase) -> Callable[..
     async def race_pace_course_profile(
         race_code: RaceCode,
         lookback_days: int = 0,
-        ground: str = "",
+        ground: Annotated[Literal["", "良", "稍重", "重", "不良"], Field(description="馬場状態フィルター")] = "",
         grade_code: str = "",
         condition_code: str = "",
         horse_age: int | None = None,
@@ -259,7 +260,7 @@ def build_race_pace_course_profile_tool(database: JvDataDatabase) -> Callable[..
                 "grade_code": target.get("grade_code"),
                 "female_only": female_only,
                 "race_symbol_code": target.get("race_symbol_code"),
-                "race_symbol_name": target.get("race_symbol_name"),
+                "race_symbol_name": clean_whitespace(target.get("race_symbol_name")),
             },
             course_configuration=configuration,
             filters=filters,

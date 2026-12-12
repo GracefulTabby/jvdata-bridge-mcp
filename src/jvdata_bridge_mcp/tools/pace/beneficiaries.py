@@ -7,11 +7,21 @@ from typing import Annotated, Callable
 from pydantic import BaseModel, ConfigDict, Field
 
 from jvdata_bridge_mcp.database import JvDataDatabase
+from jvdata_bridge_mcp.tools._observation_scope import observation_parameters
 from jvdata_bridge_mcp.tools._race_boundary import before_target_race_sql
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import clean_person_name, clean_whitespace
 from jvdata_bridge_mcp.tools.pace._normalization import normalized_running_style_sql
 
 RaceCode = Annotated[str, Field(description="対象レースを識別する16桁のレースコード")]
+
+_STYLE_LABELS = {
+    "front_runner": "逃げ",
+    "stalker": "先行",
+    "closer": "差し",
+    "deep_closer": "追込",
+    "unknown": "不明",
+}
 
 
 class PaceBeneficiaryItem(BaseModel):
@@ -19,9 +29,12 @@ class PaceBeneficiaryItem(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    horse_number: str = Field(default="", description="馬番")
+    horse_number: int = Field(description="馬番（1〜18）")
     horse_name: str = Field(default="", description="馬名")
-    main_style: str = Field(default="不明", description="主な脚質")
+    main_style: str = Field(
+        default="unknown", description="主な脚質（front_runner/stalker/closer/deep_closer/unknown）"
+    )
+    main_style_label: str = Field(default="不明", description="主な脚質の日本語ラベル")
     average_positions_gained: float | None = Field(
         default=None,
         description="対象日前の確定過去走で、最初に記録されたコーナーから最終コーナーまでに押し上げた平均順位（正の値は順位上昇）",
@@ -30,6 +43,10 @@ class PaceBeneficiaryItem(BaseModel):
         default=None,
         description="対象日前の確定過去走における4コーナー平均通過順位",
     )
+    average_last_three_furlongs: float | None = Field(
+        default=None,
+        description="対象日前の確定過去走における平均上がり3ハロン（秒）",
+    )
 
 
 class JockeyPositionSpecialist(BaseModel):
@@ -37,7 +54,7 @@ class JockeyPositionSpecialist(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    horse_number: str = Field(default="", description="馬番")
+    horse_number: int = Field(description="馬番（1〜18）")
     horse_name: str = Field(default="", description="馬名")
     jockey_code: str | None = Field(default=None, description="騎手コード")
     jockey_name: str | None = Field(default=None, description="騎手名")
@@ -57,9 +74,10 @@ class UncertainStyleHorse(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    horse_number: str = Field(default="", description="馬番")
+    horse_number: int = Field(description="馬番（1〜18）")
     horse_name: str = Field(default="", description="馬名")
-    main_style: str = Field(default="不明", description="判定された主な脚質")
+    main_style: str = Field(default="unknown", description="判定された主な脚質")
+    main_style_label: str = Field(default="不明", description="判定された主な脚質の日本語ラベル")
 
 
 class RacePaceIdentifyBeneficiariesOutput(BaseModel):
@@ -95,7 +113,7 @@ _NORMALIZED_RUNNING_STYLE = normalized_running_style_sql("h.running_style_code")
 
 _SQL = f"""
 WITH race_context AS MATERIALIZED (
-    SELECT race_date, race_name
+    SELECT race_date, race_name, scheduled_start_at
     FROM jv_data.races
     WHERE race_id = :race_code
 ), target AS MATERIALIZED (
@@ -104,15 +122,26 @@ WITH race_context AS MATERIALIZED (
         c.horse_number,
         c.horse_id,
         c.horse_name,
-        c.jockey_id,
-        c.jockey_name,
+        COALESCE(jc.jockey_after_id, c.jockey_id) AS jockey_id,
+        CASE WHEN jc.jockey_after_id IS NOT NULL THEN jc.jockey_after_name ELSE c.jockey_name END AS jockey_name,
         r.race_date,
         r.race_name
     FROM jv_mart.race_cards AS c
     CROSS JOIN race_context AS r
+    LEFT JOIN LATERAL (
+        SELECT jockey_after_id, jockey_after_name
+        FROM jv_mart.race_changes
+        WHERE race_id = c.race_id
+          AND horse_number = c.horse_number
+          AND source_record_type = 'JC'
+          AND jockey_after_id IS NOT NULL
+          AND announced_at <= CAST(:analysis_local AS timestamp)
+          AND (r.scheduled_start_at IS NULL OR announced_at < r.scheduled_start_at)
+        ORDER BY announced_at DESC, artifact_hash DESC
+        LIMIT 1
+    ) AS jc ON TRUE
     WHERE c.race_id = :race_code
       AND c.horse_number IS NOT NULL
-
     ORDER BY c.race_id, c.horse_number, c.horse_id
 ), target_jockeys AS MATERIALIZED (
     SELECT jockey_id, MIN(race_date) AS target_date
@@ -139,8 +168,9 @@ WITH race_context AS MATERIALIZED (
             ORDER BY e.race_date DESC, e.race_id DESC
         ) AS history_rank
     FROM target_jockeys AS tj
-    JOIN jv_mart.entry_performances AS e
+    JOIN jv_mart.race_cards AS e
       ON e.jockey_id = tj.jockey_id
+     AND e.race_date >= tj.target_date - INTERVAL '365 days'
      AND {before_target_race_sql("e", "tj.target_date")}
     JOIN jv_mart.race_results AS rr
       ON rr.race_id = e.race_id
@@ -178,11 +208,11 @@ SELECT
     COALESCE(profile.main_style, history.common_running_style, 'unknown') AS main_style,
     history.common_running_style,
     history.starts,
-    history.average_last_three_furlongs,
-    history.average_first_corner_position,
-    history.average_fourth_corner_position,
-    history.average_positions_gained,
-    history.position_deviation,
+    ROUND(history.average_last_three_furlongs::numeric, 2) AS average_last_three_furlongs,
+    ROUND(history.average_first_corner_position::numeric, 2) AS average_first_corner_position,
+    ROUND(history.average_fourth_corner_position::numeric, 2) AS average_fourth_corner_position,
+    ROUND(history.average_positions_gained::numeric, 2) AS average_positions_gained,
+    ROUND(history.position_deviation::numeric, 2) AS position_deviation,
     jockey_stats.average_positions_gained AS jockey_average_positions_gained,
     jockey_stats.position_stability AS jockey_position_stability
 FROM target AS t
@@ -294,13 +324,9 @@ LIMIT :limit
 """
 
 
-_STYLE_LABELS = {
-    "front_runner": "逃げ",
-    "stalker": "先行",
-    "closer": "差し",
-    "deep_closer": "追込",
-    "unknown": "不明",
-}
+def _canonical_style(value: object) -> str:
+    text = str(value or "unknown")
+    return text if text in _STYLE_LABELS else "unknown"
 
 
 def _style_label(value: object) -> str:
@@ -321,8 +347,6 @@ def _stability(value: object) -> tuple[float | None, str | None]:
     deviation = _float_or_none(value)
     if deviation is None:
         return None, "不明"
-    # race_development側の契約はCORR(1C, 4C) [-1, 1] をそのまま公開し、
-    # 0.5を超える場合だけ「高」と判定する。
     return round(deviation, 3), "高" if deviation > 0.5 else "低"
 
 
@@ -330,11 +354,13 @@ def _beneficiary(row: dict[str, object], main_style: str) -> PaceBeneficiaryItem
     """SQL行を脚質候補へ変換する。"""
 
     return PaceBeneficiaryItem(
-        horse_number=f"{int(row['horse_number']):02d}",
-        horse_name=str(row.get("horse_name") or ""),
+        horse_number=int(row["horse_number"]),
+        horse_name=clean_whitespace(row.get("horse_name")) or "",
         main_style=main_style,
+        main_style_label=_style_label(main_style),
         average_positions_gained=_float_or_none(row.get("average_positions_gained")),
         average_fourth_corner_position=_float_or_none(row.get("average_fourth_corner_position")),
+        average_last_three_furlongs=_float_or_none(row.get("average_last_three_furlongs")),
     )
 
 
@@ -343,10 +369,10 @@ def _specialist(row: dict[str, object]) -> JockeyPositionSpecialist:
 
     stability, label = _stability(row.get("jockey_position_stability"))
     return JockeyPositionSpecialist(
-        horse_number=f"{int(row['horse_number']):02d}",
-        horse_name=str(row.get("horse_name") or ""),
+        horse_number=int(row["horse_number"]),
+        horse_name=clean_whitespace(row.get("horse_name")) or "",
         jockey_code=str(row["jockey_id"]) if row.get("jockey_id") is not None else None,
-        jockey_name=str(row["jockey_name"]) if row.get("jockey_name") is not None else None,
+        jockey_name=clean_person_name(row.get("jockey_name")),
         position_stability=stability,
         position_stability_label=label,
         average_positions_gained=_float_or_none(row.get("jockey_average_positions_gained")),
@@ -361,50 +387,59 @@ def build_race_pace_identify_beneficiaries_tool(database: JvDataDatabase) -> Cal
     ) -> RacePaceIdentifyBeneficiariesOutput:
         """脚質・位置変化・騎手の位置安定度から展開候補を分類する。"""
 
-        rows = await fetch_rows(database, _SQL, {"race_code": race_code, "limit": 100})
+        obs = observation_parameters(race_code)
+        rows = await fetch_rows(
+            database,
+            _SQL,
+            {"race_code": race_code, "analysis_local": obs["analysis_local"], "limit": 100},
+            disable_jit=True,
+        )
         known: list[tuple[dict[str, object], str]] = []
         uncertain: list[UncertainStyleHorse] = []
         for row in rows:
-            style = _style_label(row.get("main_style") or row.get("common_running_style"))
-            if style == "不明":
+            style = _canonical_style(row.get("main_style") or row.get("common_running_style"))
+            if style == "unknown":
                 uncertain.append(
                     UncertainStyleHorse(
-                        horse_number=f"{int(row['horse_number']):02d}",
-                        horse_name=str(row.get("horse_name") or ""),
-                        main_style=style,
+                        horse_number=int(row["horse_number"]),
+                        horse_name=clean_whitespace(row.get("horse_name")) or "",
+                        main_style="unknown",
+                        main_style_label="不明",
                     )
                 )
             else:
                 known.append((row, style))
 
-        # 候補カテゴリは上位3頭に絞る。前残り側は4C順位、
-        # 差し側は最初→最終コーナーの押し上げ量をそれぞれ根拠にする。
         closers = sorted(
-            [row for row, style in known if style in {"差し", "追込"}],
-            key=lambda row: _float_or_none(row.get("average_positions_gained")) or 0.0,
+            [row for row, style in known if style in {"closer", "deep_closer"}],
+            key=lambda row: _float_or_none(row.get("average_positions_gained")) or -99.0,
             reverse=True,
-        )[:3]
+        )[:5]
         front_runners = sorted(
-            [row for row, style in known if style in {"逃げ", "先行"}],
-            key=lambda row: _float_or_none(row.get("average_fourth_corner_position")) or 99.0,
-        )[:3]
+            [row for row, style in known if style in {"front_runner", "stalker"}],
+            key=lambda row: (
+                _float_or_none(row.get("average_fourth_corner_position"))
+                if row.get("average_fourth_corner_position") is not None
+                else 99.0
+            ),
+        )[:5]
         specialist_candidates = [
             (row, stability)
             for row in rows
             if (stability := _stability(row.get("jockey_position_stability"))[0]) is not None
         ]
         specialists = [
-            row for row, _ in sorted(specialist_candidates, key=lambda candidate: candidate[1], reverse=True)[:3]
+            row for row, _ in sorted(specialist_candidates, key=lambda candidate: candidate[1], reverse=True)[:5]
         ]
         return RacePaceIdentifyBeneficiariesOutput(
             race_code=race_code,
-            race_name=str(rows[0].get("race_name") or "") if rows else None,
+            race_name=clean_whitespace(rows[0].get("race_name")) if rows else None,
             closers=[
-                _beneficiary(row, _style_label(row.get("main_style") or row.get("common_running_style")))
+                _beneficiary(row, _canonical_style(row.get("main_style") or row.get("common_running_style")))
                 for row in closers
             ],
             front_runners=[
-                _beneficiary(row, _style_label(row.get("main_style") or row.get("common_running_style")))
+                _beneficiary(row, _canonical_style(row.get("main_style") or row.get("common_running_style")))
                 for row in front_runners
             ],
             positional_specialists=[_specialist(row) for row in specialists],
