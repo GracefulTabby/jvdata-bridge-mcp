@@ -52,8 +52,8 @@ def normalize_horse_number(value: int | str) -> int:
         if 1 <= value <= 18:
             return value
         raise ValueError("horse_number must be an integer from 1 to 18")
-    if isinstance(value, str) and _HORSE_NUMBER_RE.fullmatch(value.strip()) is not None:
-        return int(value.strip())
+    if isinstance(value, str) and _HORSE_NUMBER_RE.fullmatch(value) is not None:
+        return int(value)
     raise ValueError("horse_number must be an integer from 1 to 18")
 
 

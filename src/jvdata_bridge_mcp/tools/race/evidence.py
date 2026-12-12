@@ -1,4 +1,4 @@
-"""確定レースのラップと馬別事実を取得するMCPツール。"""
+"""確定レースのラップ・馬別事実・公式払戻を取得するMCPツール。"""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._result_policy import ResultScope, include_provisional
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import clean_person_name, clean_sentinel_name, relevant_track_condition
+from jvdata_bridge_mcp.tools.pace._normalization import normalized_running_style_sql
 from jvdata_bridge_mcp.tools.race._laps import lap_segment_lengths, lap_window_comparison, opening_segment_meters
 from jvdata_bridge_mcp.tools.race._ledger import runner_status
 
@@ -24,6 +26,10 @@ class RaceLaps(BaseModel):
     front_4f: float | None = Field(default=None, description="前半4ハロン。秒")
     back_3f: float | None = Field(default=None, description="後半3ハロン。秒")
     back_4f: float | None = Field(default=None, description="後半4ハロン。秒")
+    pace_diff_3f_seconds: float | None = Field(
+        default=None, description="前3F-後3F（同距離600m窓が比較可能な場合のみ。負=前傾ハイペース、正=スロー）"
+    )
+    pace_regime: str | None = Field(default=None, description="high/even/slow（前後600m比較可能な平地のみ）")
     lap_times: list[float] = Field(default_factory=list, description="区間ごとのラップ。秒")
     lap_segment_lengths_meters: list[int] | None = None
     front_three_segment_meters: int | None = None
@@ -74,42 +80,73 @@ class CornerPositionsFact(BaseModel):
     fourth_corner: int | None = Field(default=None, description="第4コーナー")
 
 
+class EvidencePayoutItem(BaseModel):
+    """公式払戻金1件。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    bet_type: str
+    combination: str
+    payout_amount_yen: int | None = None
+    popularity: int | None = None
+    is_refund: bool | None = None
+
+
 class RaceEvidenceItem(BaseModel):
     """1頭分の確定レース事実。"""
 
     model_config = ConfigDict(extra="forbid")
 
-    horse_number: str = Field(description="馬番")
+    frame_number: int | None = Field(default=None, description="枠番")
+    horse_number: int = Field(description="馬番")
     horse_name: str | None = Field(default=None, description="馬名")
+    jockey_name: str | None = Field(default=None, description="騎手名")
+    assigned_weight_kg: float | None = Field(default=None, description="負担重量。kg")
+    body_weight_kg: int | None = Field(default=None, description="馬体重。kg")
+    body_weight_change_kg: int | None = Field(default=None, description="前走比馬体重増減。kg")
     is_final_result: bool | None = None
     is_complete_result: bool | None = None
     result_status_code: str | None = None
     finish_position: FinishPositionFact = Field(description="着順または取消・除外状態")
     running_time: RunningTimeFact = Field(description="走破タイム")
     time_difference: TimeDifferenceFact = Field(description="勝ち馬とのタイム差")
+    margin_name: str | None = Field(default=None, description="着差表記")
     last_3f: float | None = Field(default=None, description="上がり3ハロン。秒")
     corner_positions: CornerPositionsFact = Field(description="各コーナー通過順位")
+    running_style: str | None = Field(default=None, description="正規化脚質")
+    final_win_odds: float | None = Field(default=None, description="確定単勝オッズ")
+    final_win_popularity: int | None = Field(default=None, description="確定単勝人気")
 
 
 class RaceEvidenceCollectorOutput(BaseModel):
-    """確定レースのラップと馬別事実。"""
+    """確定レースのラップ・馬別事実・公式払戻。"""
 
     race_code: str = Field(description="レースコード")
     race_name: str | None = Field(default=None, description="レース名")
     track_code: str | None = Field(default=None, description="JRAトラックコード")
     distance: int | None = Field(default=None, description="距離。m")
+    weather_name: str | None = Field(default=None, description="レース時天候")
+    track_condition_name: str | None = Field(default=None, description="対象走路の馬場状態")
     laps: RaceLaps | None = Field(default=None, description="レース全体のラップ")
     items: list[RaceEvidenceItem] = Field(description="馬別の確定事実")
+    payouts: list[EvidencePayoutItem] = Field(default_factory=list, description="公式払戻金一覧")
     count: int = Field(description="馬別事実の件数")
     result_policy: str = "complete"
 
 
-_SQL = """
+_STYLE_SQL = normalized_running_style_sql("rr.running_style_code")
+
+_SQL = f"""
 WITH target_cards AS MATERIALIZED (
     SELECT DISTINCT ON (c.race_id, c.horse_number)
         c.race_id,
+        c.frame_number,
         c.horse_number,
         c.horse_name,
+        c.jockey_name,
+        c.assigned_weight_kg,
+        c.body_weight_kg,
+        c.body_weight_change_kg,
         c.abnormality_code,
         c.abnormality_name
     FROM jv_mart.race_cards AS c
@@ -122,6 +159,9 @@ SELECT
     r.race_name,
     r.track_code,
     r.distance_meters AS distance,
+    r.weather_name,
+    r.turf_condition_name,
+    r.dirt_condition_name,
     r.first_three_furlongs_seconds AS front_3f,
     r.first_four_furlongs_seconds AS front_4f,
     r.last_three_furlongs_seconds AS back_3f,
@@ -134,18 +174,27 @@ SELECT
         ),
         '[]'::jsonb
     ) AS lap_times,
+    c.frame_number,
     c.horse_number,
     c.horse_name,
+    c.jockey_name,
+    c.assigned_weight_kg,
+    COALESCE(re.body_weight_kg, c.body_weight_kg) AS body_weight_kg,
+    COALESCE(re.body_weight_change_kg, c.body_weight_change_kg) AS body_weight_change_kg,
     c.abnormality_code,
     c.abnormality_name,
     rr.finish_position,
     rr.elapsed_seconds,
     rr.time_difference_seconds,
+    m.name AS margin_name,
     rr.last_three_furlongs_seconds AS last_3f,
     rr.corner_1_position,
     rr.corner_2_position,
     rr.corner_3_position,
     rr.corner_4_position,
+    CASE WHEN rr.running_style_code IS NOT NULL THEN {_STYLE_SQL} ELSE NULL END AS running_style,
+    rr.final_win_odds,
+    rr.final_win_popularity,
     rr.is_final_result,
     rr.is_complete_result,
     rr.is_starter,
@@ -153,15 +202,26 @@ SELECT
     rr.result_status_code
 FROM jv_data.races AS r
 JOIN target_cards AS c ON c.race_id = r.race_id
+LEFT JOIN jv_data.race_entries AS re
+  ON re.race_id = c.race_id AND re.horse_number = c.horse_number
 LEFT JOIN jv_mart.race_results AS rr
   ON rr.race_id = c.race_id
  AND rr.horse_number = c.horse_number
  AND (rr.is_final_result IS TRUE OR (:include_provisional AND rr.is_complete_result IS TRUE
       AND rr.result_status_code='provisional_complete'))
+LEFT JOIN jv_ref.code_2102_margins AS m ON m.code = rr.margin_code
 WHERE r.is_complete_result IS TRUE
   AND (r.result_status_code='official' OR (:include_provisional AND r.result_status_code='provisional_complete'))
 ORDER BY c.horse_number
 LIMIT :limit
+"""
+
+_PAYOUTS_SQL = """
+SELECT bet_type, combination, payout_amount_yen, popularity, is_refund
+FROM jv_mart.payouts
+WHERE race_id = :race_code
+  AND is_not_established IS NOT TRUE
+ORDER BY bet_type, popularity NULLS LAST, combination
 """
 
 
@@ -244,8 +304,15 @@ def _make_item(row: dict[str, object]) -> RaceEvidenceItem:
     )
     excluded = finish_status not in {"available", "provisional"}
     return RaceEvidenceItem(
-        horse_number=f"{int(row['horse_number']):02d}",
+        frame_number=int(row["frame_number"]) if row.get("frame_number") is not None else None,
+        horse_number=int(row["horse_number"]),
         horse_name=row.get("horse_name"),
+        jockey_name=clean_person_name(row.get("jockey_name")),
+        assigned_weight_kg=float(row["assigned_weight_kg"]) if row.get("assigned_weight_kg") is not None else None,
+        body_weight_kg=int(row["body_weight_kg"]) if row.get("body_weight_kg") is not None else None,
+        body_weight_change_kg=int(row["body_weight_change_kg"])
+        if row.get("body_weight_change_kg") is not None
+        else None,
         is_final_result=row.get("is_final_result"),
         is_complete_result=row.get("is_complete_result"),
         result_status_code=row.get("result_status_code"),
@@ -273,6 +340,7 @@ def _make_item(row: dict[str, object]) -> RaceEvidenceItem:
             raw=_raw_time_difference(difference),
             seconds=difference,
         ),
+        margin_name=clean_sentinel_name(row.get("margin_name")),
         last_3f=float(row["last_3f"]) if row.get("last_3f") is not None else None,
         corner_positions=CornerPositionsFact(
             first_corner=int(row["corner_1_position"]) if row.get("corner_1_position") is not None else None,
@@ -280,6 +348,9 @@ def _make_item(row: dict[str, object]) -> RaceEvidenceItem:
             third_corner=int(row["corner_3_position"]) if row.get("corner_3_position") is not None else None,
             fourth_corner=int(row["corner_4_position"]) if row.get("corner_4_position") is not None else None,
         ),
+        running_style=row.get("running_style"),
+        final_win_odds=float(row["final_win_odds"]) if row.get("final_win_odds") is not None else None,
+        final_win_popularity=int(row["final_win_popularity"]) if row.get("final_win_popularity") is not None else None,
     )
 
 
@@ -289,7 +360,7 @@ def build_race_evidence_collector_tool(database: JvDataDatabase) -> Callable[...
     async def race_evidence_collector(
         race_code: RaceCode, result_scope: ResultScope = "complete"
     ) -> RaceEvidenceCollectorOutput:
-        """対象レースのラップ・全頭揃った結果を取得する。速報は改訂可能と明示する。
+        """対象レースのラップ・馬別事実・公式払戻を取得する。速報は改訂可能と明示する。
 
         result_scope=officialで成績段階に限定する。予想の選択・買い目を固定してから使う。
         """
@@ -302,15 +373,30 @@ def build_race_evidence_collector_tool(database: JvDataDatabase) -> Callable[...
         laps = None
         if rows:
             lap_row = rows[0]
+            front_3f = float(lap_row["front_3f"]) if lap_row.get("front_3f") is not None else None
+            back_3f = float(lap_row["back_3f"]) if lap_row.get("back_3f") is not None else None
+            three_window = lap_window_comparison(lap_row.get("distance"), lap_row.get("track_code"), 3)
+            pace_diff = None
+            pace_regime = None
+            if (
+                front_3f is not None
+                and back_3f is not None
+                and three_window.get("equal_length_windows") is True
+                and three_window.get("overlap_meters") == 0
+            ):
+                pace_diff = round(front_3f - back_3f, 2)
+                pace_regime = "high" if pace_diff <= -1.0 else "slow" if pace_diff >= 1.0 else "even"
             laps = RaceLaps(
-                front_3f=float(lap_row["front_3f"]) if lap_row.get("front_3f") is not None else None,
+                front_3f=front_3f,
                 front_4f=float(lap_row["front_4f"]) if lap_row.get("front_4f") is not None else None,
-                back_3f=float(lap_row["back_3f"]) if lap_row.get("back_3f") is not None else None,
+                back_3f=back_3f,
                 back_4f=float(lap_row["back_4f"]) if lap_row.get("back_4f") is not None else None,
+                pace_diff_3f_seconds=pace_diff,
+                pace_regime=pace_regime,
                 lap_times=[float(value) for value in lap_row.get("lap_times", [])],
                 lap_segment_lengths_meters=lap_segment_lengths(lap_row.get("distance"), lap_row.get("track_code")),
                 lap_windows={
-                    "three": lap_window_comparison(lap_row.get("distance"), lap_row.get("track_code"), 3),
+                    "three": three_window,
                     "four": lap_window_comparison(lap_row.get("distance"), lap_row.get("track_code"), 4),
                 },
                 front_three_segment_meters=opening_segment_meters(
@@ -322,14 +408,20 @@ def build_race_evidence_collector_tool(database: JvDataDatabase) -> Callable[...
             )
         first = rows[0] if rows else {}
         items = [_make_item(row) for row in rows]
+        payouts = await fetch_rows(database, _PAYOUTS_SQL, {"race_code": race_code}) if rows else []
         return RaceEvidenceCollectorOutput(
             race_code=race_code,
             result_policy=result_scope,
             race_name=first.get("race_name"),
             track_code=first.get("track_code"),
             distance=int(first["distance"]) if first.get("distance") is not None else None,
+            weather_name=clean_sentinel_name(first.get("weather_name")),
+            track_condition_name=relevant_track_condition(
+                first.get("track_code"), first.get("turf_condition_name"), first.get("dirt_condition_name")
+            ),
             laps=laps,
             items=items,
+            payouts=payouts,
             count=len(items),
         )
 
