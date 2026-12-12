@@ -1,6 +1,12 @@
 """人物成績の期間・走路・場所を共通化する。"""
 
+from __future__ import annotations
+
+from typing import Literal
+
 from jvdata_bridge_mcp.tools._race_boundary import before_boundary_sql
+
+PeriodLiteral = Literal["career", "current_year", "previous_year"]
 
 VENUES = dict(
     zip(
@@ -37,7 +43,7 @@ def venue_code(value: str) -> str:
 
 
 def person_history_sql(person_type: str) -> str:
-    """実際の出走明細から交差条件を集計する（同じ走を一度だけ数える）。"""
+    """実際の出走明細から交差条件を集計する（日付範囲をcards索引へプッシュダウン）。"""
 
     if person_type not in {"jockey", "trainer"}:
         raise ValueError("unsupported person type")
@@ -50,6 +56,7 @@ WITH runs AS MATERIALIZED (
     FROM jv_mart.race_cards c
     JOIN jv_mart.race_results r ON r.race_id = c.race_id AND r.horse_id = c.horse_id
     WHERE c.{person_type}_id = :person_id
+      AND c.race_date >= CAST(:start_date AS date) AND c.race_date < CAST(:end_date AS date)
       AND r.race_date >= CAST(:start_date AS date) AND r.race_date < CAST(:end_date AS date)
       AND {before_boundary_sql("r")}
       AND (r.is_final_result IS TRUE OR (:include_provisional AND r.result_status_code='provisional_complete'))

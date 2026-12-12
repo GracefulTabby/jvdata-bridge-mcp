@@ -1,5 +1,7 @@
 """単複・連勝式を同一発表時点で取得する。"""
 
+from __future__ import annotations
+
 import math
 import re
 from typing import Annotated, Callable, Literal
@@ -10,8 +12,20 @@ from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._observation_scope import observation_parameters
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
 from jvdata_bridge_mcp.tools._source_timing import SourceTiming, source_timing
+from jvdata_bridge_mcp.tools._text import clean_whitespace
 
 BetType = Literal["win", "place", "bracket_quinella", "quinella", "wide", "exacta", "trio", "trifecta"]
+
+_BET_TO_SOURCE_RECORD_TYPE: dict[str, str] = {
+    "win": "O1",
+    "place": "O1",
+    "bracket_quinella": "O1",
+    "quinella": "O2",
+    "wide": "O3",
+    "exacta": "O4",
+    "trio": "O5",
+    "trifecta": "O6",
+}
 
 
 class CombinationOdds(BaseModel):
@@ -27,6 +41,10 @@ class CombinationOdds(BaseModel):
     odds_status: str
     popularity: int | None = None
     horse_name: str | None = None
+    horse_names: list[str] | None = Field(default=None, description="連勝式組合せに対応する馬名リスト")
+    market_win_share: float | None = Field(
+        default=None, description="単勝全通り取得時の控除率除去後インプライド勝率（市場支持シェア、0〜1）"
+    )
     probability_comparison: dict[str, object] | None = Field(
         default=None, description="明示入力された凍結確率との研究用比較。投資価値の確認ではない"
     )
@@ -50,6 +68,7 @@ class OddsTableOutput(BaseModel):
     matching_row_count: int = 0
     returned_count: int = 0
     truncated: bool = False
+    overround: float | None = Field(default=None, description="単勝全頭取得時の市場インプライド確率合計（Σ 1/odds）")
     missing_combinations: list[str] = Field(default_factory=list)
     items: list[CombinationOdds] = Field(default_factory=list)
     scheduled_start_at: str | None = None
@@ -69,7 +88,8 @@ WITH target AS MATERIALIZED (
 ), snapshot AS MATERIALIZED (
     SELECT published_at,artifact_hash,source_sequence,data_stage_code
     FROM jv_mart.odds_history_occurrences
-    WHERE race_id=:race_code AND bet_type=:bet_type AND data_stage_code IN ('1','2')
+    WHERE race_id=:race_code AND source_record_type=:source_record_type
+      AND bet_type=:bet_type AND data_stage_code IN ('1','2')
       AND published_at<=CAST(:analysis_local AS timestamp)
       AND ((SELECT race_date FROM target)>CAST(:today AS date)
         OR CAST(:analysis_local AS timestamp)<(SELECT scheduled_start_at FROM target))
@@ -80,7 +100,8 @@ WITH target AS MATERIALIZED (
     SELECT DISTINCT ON (o.combination) o.*
     FROM jv_mart.odds_history_occurrences o JOIN snapshot s
       ON o.published_at=s.published_at AND o.artifact_hash=s.artifact_hash AND o.source_sequence=s.source_sequence
-    WHERE o.race_id=:race_code AND o.bet_type=:bet_type AND o.data_stage_code IN ('1','2')
+    WHERE o.race_id=:race_code AND o.source_record_type=:source_record_type
+      AND o.bet_type=:bet_type AND o.data_stage_code IN ('1','2')
     ORDER BY o.combination
 ), matching AS MATERIALIZED (
     SELECT * FROM observations WHERE (:all_combinations OR combination=ANY(CAST(:combinations AS text[])))
@@ -88,6 +109,7 @@ WITH target AS MATERIALIZED (
 SELECT s.published_at AS snapshot_at,s.artifact_hash AS source_artifact_hash,
        (SELECT scheduled_start_at FROM target) AS scheduled_start_at,
        ARRAY(SELECT horse_number FROM cards ORDER BY horse_number) AS expected_horse_numbers,
+       ARRAY(SELECT horse_number::text || ':' || COALESCE(horse_name, '') FROM cards ORDER BY horse_number) AS card_name_pairs,
        ARRAY(SELECT horse_number_1 FROM observations ORDER BY horse_number_1) AS observed_horse_numbers,
        (SELECT COUNT(*) FROM observations) AS snapshot_row_count,
        (SELECT COUNT(*) FROM matching) AS matching_row_count,
@@ -103,7 +125,7 @@ ORDER BY m.combination LIMIT :limit
 def normalize_combinations(bet_type: BetType, combinations: list[str] | None) -> list[str]:
     if combinations == []:
         raise ValueError("combinations must not be empty; omit it to request all combinations")
-    if bet_type not in {"win", "place", "bracket_quinella", "quinella", "wide", "exacta", "trio", "trifecta"}:
+    if bet_type not in _BET_TO_SOURCE_RECORD_TYPE:
         raise ValueError("unsupported bet_type")
     width = 1 if bet_type == "bracket_quinella" else 2
     size = 1 if bet_type in {"win", "place"} else 3 if bet_type in {"trio", "trifecta"} else 2
@@ -125,6 +147,21 @@ def normalize_combinations(bet_type: BetType, combinations: list[str] | None) ->
     return sorted(set(normalized))
 
 
+def _name_lookup(first: dict[str, object]) -> dict[int, str]:
+    pairs = first.get("card_name_pairs")
+    if not isinstance(pairs, list):
+        return {}
+    mapping: dict[int, str] = {}
+    for entry in pairs:
+        if not isinstance(entry, str) or ":" not in entry:
+            continue
+        raw_num, raw_name = entry.split(":", 1)
+        cleaned = clean_whitespace(raw_name)
+        if raw_num.isdigit() and cleaned:
+            mapping[int(raw_num)] = cleaned
+    return mapping
+
+
 def build_odds_table_tool(database: JvDataDatabase) -> Callable[..., object]:
     async def odds_table(
         race_code: Annotated[str, Field(description="16桁のレースコード")],
@@ -143,9 +180,8 @@ def build_odds_table_tool(database: JvDataDatabase) -> Callable[..., object]:
 
         対象レースと現在時刻から発走前の発表観測を自動選択する。最終・確定段階は代用しない。
         無投票・取消行も状態付きで保持し、指定買い目の欠測と返却上限を区別する。
-        馬の独立評価を固定してから照会する。
-        source_timingは発表からの経過秒数を返す。取得時刻と取り込み遅延は出力しない。5分は表示用の目安で、
-        古い観測も除外しない。pre_race_verifiedは配信元の最新性を保証しない。
+        馬の独立評価を固定してから照会する。単勝全頭取得時は市場インプライド確率（market_win_share）と
+        overroundも計算して返す。
         """
         requested = normalize_combinations(bet_type, combinations)
         frozen = {}
@@ -164,16 +200,29 @@ def build_odds_table_tool(database: JvDataDatabase) -> Callable[..., object]:
             {
                 **parameters,
                 "bet_type": bet_type,
+                "source_record_type": _BET_TO_SOURCE_RECORD_TYPE[bet_type],
                 "all_combinations": not requested,
                 "combinations": requested,
                 "limit": cap,
             },
+            disable_jit=True,
         )
         first = rows[0] if rows else {}
+        names_by_num = _name_lookup(first)
         fields = set(CombinationOdds.model_fields)
-        items = [
-            CombinationOdds(**{k: v for k, v in row.items() if k in fields}) for row in rows if row.get("combination")
-        ]
+        items: list[CombinationOdds] = []
+        for row in rows:
+            if not row.get("combination"):
+                continue
+            item = CombinationOdds(**{k: v for k, v in row.items() if k in fields})
+            item.horse_name = clean_whitespace(item.horse_name)
+            if names_by_num and bet_type not in {"win", "place", "bracket_quinella"}:
+                nums = [item.horse_number_1, item.horse_number_2, item.horse_number_3]
+                resolved = [names_by_num[n] for n in nums if n is not None and n in names_by_num]
+                if resolved:
+                    item.horse_names = resolved
+            items.append(item)
+
         if frozen:
             from jvdata_bridge_mcp.ml.market import compare_observation
 
@@ -184,8 +233,22 @@ def build_odds_table_tool(database: JvDataDatabase) -> Callable[..., object]:
                         item.model_dump(),
                         calibration_status="caller_supplied_frozen_probability; calibration_not_verified_by_odds_tool",
                     )
+
         matching = int(first.get("matching_row_count") or 0)
-        # Requested combinations may extend beyond the returned page; do not call those absent.
+        truncated = matching > len(items)
+        overround: float | None = None
+        if bet_type == "win" and not requested and not truncated:
+            inv_sum = sum(
+                1.0 / item.odds
+                for item in items
+                if item.odds_status == "available" and item.odds is not None and item.odds > 0
+            )
+            if inv_sum > 0:
+                overround = round(inv_sum, 4)
+                for item in items:
+                    if item.odds_status == "available" and item.odds is not None and item.odds > 0:
+                        item.market_win_share = round((1.0 / item.odds) / inv_sum, 4)
+
         found = {item.combination for item in items}
         missing = sorted(set(requested) - found) if matching <= cap else []
         expected = {int(n) for n in first.get("expected_horse_numbers", []) if n is not None}
@@ -223,7 +286,8 @@ def build_odds_table_tool(database: JvDataDatabase) -> Callable[..., object]:
             snapshot_row_count=int(first.get("snapshot_row_count") or 0),
             matching_row_count=matching,
             returned_count=len(items),
-            truncated=matching > len(items),
+            truncated=truncated,
+            overround=overround,
             missing_combinations=missing,
             items=items,
         )
