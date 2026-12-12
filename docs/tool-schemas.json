@@ -2324,7 +2324,7 @@
       "date_detail": "指定したレース・検索条件の現在収録の結果を読む。対象レース前の履歴に限定する境界はない。予想対象を指定すると、そのレース自身の結果を取得するため、予想と買い目の固定後に使う。",
       "notes": "指定レースの結果を直接読む。complete/officialを選択。ラップは完了結果が確認できる場合に返す。",
       "source_file": "src/jvdata_bridge_mcp/tools/race/evidence.py",
-      "source_line": 360,
+      "source_line": 361,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -3631,7 +3631,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "recent_runsは既定5。condition_runsは既定0で、指定すると直近の外にある同材質/距離/コース履歴も探す。",
       "source_file": "src/jvdata_bridge_mcp/tools/race/recent_form.py",
-      "source_line": 217,
+      "source_line": 236,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -4491,7 +4491,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "相手の実績も対象レース前かつ現在までの完了実績で集計する。クラス順序値を能力点と解釈しない。",
       "source_file": "src/jvdata_bridge_mcp/tools/race/opponent_class.py",
-      "source_line": 279,
+      "source_line": 296,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -11203,7 +11203,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "対象レース前365日以内の直近最大30騎乗を集計する。騎手の今日の作戦や好不調を直接示すものではない。",
       "source_file": "src/jvdata_bridge_mcp/tools/jockey/recent_form.py",
-      "source_line": 145,
+      "source_line": 146,
       "inputSchema": {
         "properties": {
           "jockey_code": {
@@ -11812,7 +11812,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "馬は直近最大15走、騎手は対象前365日以内の最大80騎乗を参照し、確認済みの発走前JC騎手変更を反映する。特定ペースでの好走確率や確定した恩恵を示すモデルではない。",
       "source_file": "src/jvdata_bridge_mcp/tools/pace/beneficiaries.py",
-      "source_line": 385,
+      "source_line": 389,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -12104,7 +12104,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "対象前365日以内の最大reference_races（既定80）騎乗を集計し、確認済みの発走前JC騎手変更を反映する。実際に発表された対象レースの作戦は取得していない。",
       "source_file": "src/jvdata_bridge_mcp/tools/pace/jockey_tactics.py",
-      "source_line": 138,
+      "source_line": 144,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -14890,7 +14890,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "3代血統は馬マスターの現在収録系譜を使い、父・母父の同場/同走路/距離帯（±200m）成績と道悪実績は対象レース前の完了実績からベイズ縮小付きで集計する（自身除外）。",
       "source_file": "src/jvdata_bridge_mcp/tools/bloodline/scoreboard.py",
-      "source_line": 184,
+      "source_line": 192,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -15958,7 +15958,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "血統は現在収録の3代系譜。近走・自身の同走路/距離帯実績・父/母父の同距離帯および道悪実績は対象レース前の完了実績から重複なく1レコードで返す。",
       "source_file": "src/jvdata_bridge_mcp/tools/bloodline/form_profile.py",
-      "source_line": 262,
+      "source_line": 266,
       "inputSchema": {
         "properties": {
           "horse_number": {
@@ -16397,7 +16397,7 @@
       "date_detail": "race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬の履歴/実績・騎手・コース・調教師距離適性は現在までの完了実績、馬比較は馬マスターの現在収録値、調教師平地成績は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。",
       "notes": "race_codeのみ、またはracecourse_code+distance（+track_code）でコースを指定。完了実績から枠ゾーン・枠番・脚質・4角位置区分・良馬場対道悪の勝率/複勝率を集計する。特定馬の適性推定ではない。",
       "source_file": "src/jvdata_bridge_mcp/tools/course/advantage.py",
-      "source_line": 322,
+      "source_line": 327,
       "inputSchema": {
         "properties": {
           "racecourse_code": {
@@ -17537,7 +17537,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "分析当日より前と今日の同条件成績を重複なく分離する。小標本や能力・クラス・流れの影響を残すため、当日の恒常的な馬場バイアスと断定しない。",
       "source_file": "src/jvdata_bridge_mcp/tools/course/frame_style_stats.py",
-      "source_line": 193,
+      "source_line": 188,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -18002,7 +18002,7 @@
       "output_summary": "平均/最高/最低・スコア帯分布・全馬順位（ranked_entries）・上位/下位候補（limit件）・抽出規則・スコアの意味",
       "date_policy": "調教21日",
       "date_detail": "対象開催日−21日を下限に、対象レースと現在時刻より前の品質有効な調教を取得。同じ日付の調教は実施時刻が分かるものだけを採用し、時刻不明を朝の調教と推測しない。21日間は現在日ではなく対象開催日から数える。",
-      "notes": "軽め調整を除いた本追い切り基準のcondition/trend平均でcombined_scoreを算出し、ranked_entriesに全馬順位、top_performers/needs_attentionにlimit件ずつの抽出結果を返す。",
+      "notes": "軽め調整を除いた本追い切り基準のcondition/trend平均でcombined_scoreを算出し、ranked_entriesに全馬順位、high_performers/low_performersにlimit件ずつの抽出結果を返す。",
       "source_file": "src/jvdata_bridge_mcp/tools/training/condition_summary.py",
       "source_line": 307,
       "inputSchema": {
@@ -18987,7 +18987,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "同じ調教師を1クエリでまとめ、対象レース前の完了実出走から通算成績と直近1年（365日）成績を集計する。",
       "source_file": "src/jvdata_bridge_mcp/tools/trainer/compare.py",
-      "source_line": 108,
+      "source_line": 120,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -19162,7 +19162,7 @@
       "date_detail": "race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬の履歴/実績・騎手・コース・調教師距離適性は現在までの完了実績、馬比較は馬マスターの現在収録値、調教師平地成績は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。",
       "notes": "実出走（race_cards + entry_performances）から走路と4距離帯（短距離<=1400m、マイル1401〜1800m、中距離1801〜2200m、長距離>=2201m、またはallで全4区分）を集計する。race_code指定時は対象レース前の境界を適用する。",
       "source_file": "src/jvdata_bridge_mcp/tools/trainer/distance_specialty.py",
-      "source_line": 124,
+      "source_line": 144,
       "inputSchema": {
         "properties": {
           "distance_category": {

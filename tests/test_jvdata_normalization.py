@@ -105,7 +105,7 @@ def test_historical_training_and_pace_inputs_stop_at_the_target_race() -> None:
     assert "h.race_id <> :race_code" in BENEFICIARIES_SQL
     assert "e.race_id <> :race_code" in JOCKEY_TACTICS_SQL
     assert "r.race_id <> :race_code" in TRACK_BIAS_SQL
-    assert "result.running_style_code" in JOCKEY_RECENT_FORM_SQL
+    assert "e.running_style_code" in JOCKEY_RECENT_FORM_SQL
 
 
 @pytest.mark.parametrize(

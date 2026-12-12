@@ -192,19 +192,23 @@ WITH family AS MATERIALIZED (
           pedigree_three_generations -> 0 ->> 'f018_a' = :sire_id
           OR pedigree_three_generations -> 4 ->> 'f018_a' = :bms_id
       )
+), wet_races AS MATERIALIZED (
+    SELECT wr.race_id
+    FROM jv_data.races AS wr
+    WHERE {before_target_race_sql("wr", "CAST(:target_date AS date)")}
+      AND wr.venue_code BETWEEN '01' AND '10'
+      AND CASE WHEN :surface = 'turf' THEN wr.turf_condition_name ELSE wr.dirt_condition_name END
+          IN ('稍重', '重', '不良')
 ), scoped_runs AS MATERIALIZED (
     SELECT
         CASE WHEN f.sire_id = :sire_id THEN 'sire' END AS is_sire,
         CASE WHEN f.bms_id = :bms_id THEN 'bms' END AS is_bms,
         hr.distance_meters,
         hr.finish_position,
-        CASE
-            WHEN :surface = 'turf' THEN pr.turf_condition_name
-            ELSE pr.dirt_condition_name
-        END AS ground
+        CASE WHEN wr.race_id IS NOT NULL THEN 'wet' ELSE 'dry' END AS ground_group
     FROM family AS f
     JOIN jv_mart.horse_runs AS hr ON hr.horse_id = f.horse_id
-    LEFT JOIN jv_data.races AS pr ON pr.race_id = hr.race_id
+    LEFT JOIN wet_races AS wr ON wr.race_id = hr.race_id
     WHERE {before_target_race_sql("hr", "CAST(:target_date AS date)")}
       AND (hr.is_final_result IS TRUE OR hr.result_status_code = 'provisional_complete')
       AND hr.is_complete_result IS TRUE
@@ -217,9 +221,9 @@ WITH family AS MATERIALIZED (
               ELSE 'dirt'
           END = :surface
 ), split_roles AS (
-    SELECT 'sire' AS role, distance_meters, finish_position, ground FROM scoped_runs WHERE is_sire = 'sire'
+    SELECT 'sire' AS role, distance_meters, finish_position, ground_group FROM scoped_runs WHERE is_sire = 'sire'
     UNION ALL
-    SELECT 'bms' AS role, distance_meters, finish_position, ground FROM scoped_runs WHERE is_bms = 'bms'
+    SELECT 'bms' AS role, distance_meters, finish_position, ground_group FROM scoped_runs WHERE is_bms = 'bms'
 )
 SELECT
     role,
@@ -230,7 +234,7 @@ SELECT
         WHEN distance_meters <= 2200 THEN '1801-2200'
         ELSE '>=2201'
     END AS distance_band,
-    CASE WHEN ground IN ('稍重', '重', '不良') THEN 'wet' ELSE 'dry' END AS ground_group,
+    ground_group,
     COUNT(*) AS starts,
     COUNT(*) FILTER (WHERE finish_position = 1) AS wins,
     COUNT(*) FILTER (WHERE finish_position BETWEEN 1 AND 3) AS top3_finishes

@@ -62,7 +62,7 @@ class CourseFrameStyleStatsOutput(BaseModel):
     )
 
 
-_NORMALIZED_RUNNING_STYLE = normalized_running_style_sql("h.running_style_code")
+_NORMALIZED_RUNNING_STYLE = normalized_running_style_sql("rr.running_style_code")
 
 
 _SQL = f"""
@@ -81,37 +81,28 @@ WITH target AS MATERIALIZED (
       AND {before_boundary_sql("r")}
 ), per_race AS MATERIALIZED (
     SELECT
-        r.race_id,r.race_date,r.cohort,
-        stats.frame_number,
-        stats.running_style_code,
-        stats.running_style,
-        stats.starts,
-        stats.wins,
-        stats.top3_finishes,
-        stats.provisional_starts,stats.official_starts,
-        stats.finish_position_count,
-        stats.finish_position_sum
+        r.race_id, r.race_date, r.cohort,
+        c.frame_number,
+        rr.running_style_code,
+        {_NORMALIZED_RUNNING_STYLE} AS running_style,
+        COUNT(*) AS starts,
+        COUNT(*) FILTER (WHERE rr.finish_position = 1) AS wins,
+        COUNT(*) FILTER (WHERE rr.finish_position <= 3) AS top3_finishes,
+        COUNT(*) FILTER (WHERE rr.result_status_code='provisional_complete') AS provisional_starts,
+        COUNT(*) FILTER (WHERE rr.result_status_code='official') AS official_starts,
+        COUNT(rr.finish_position) AS finish_position_count,
+        SUM(rr.finish_position) AS finish_position_sum
     FROM similar_races AS r
-    CROSS JOIN LATERAL (
-        SELECT
-            c.frame_number,
-            h.running_style_code,
-            {_NORMALIZED_RUNNING_STYLE} AS running_style,
-            COUNT(*) AS starts,
-            COUNT(*) FILTER (WHERE rr.finish_position = 1) AS wins,
-            COUNT(*) FILTER (WHERE rr.finish_position <= 3) AS top3_finishes,
-            COUNT(*) FILTER (WHERE rr.result_status_code='provisional_complete') AS provisional_starts,
-            COUNT(*) FILTER (WHERE rr.result_status_code='official') AS official_starts,
-            COUNT(rr.finish_position) AS finish_position_count,
-            SUM(rr.finish_position) AS finish_position_sum
-        FROM jv_mart.race_cards AS c
-        JOIN jv_mart.race_results AS rr ON rr.race_id = c.race_id AND rr.horse_id = c.horse_id
-        LEFT JOIN jv_mart.horse_runs AS h ON h.race_id = c.race_id AND h.horse_id = c.horse_id
-        WHERE c.race_id = r.race_id
-          AND rr.is_complete_result IS TRUE AND rr.is_starter IS TRUE
-          AND rr.result_status_code IN ('official','provisional_complete')
-        GROUP BY c.frame_number, h.running_style_code, {_NORMALIZED_RUNNING_STYLE}
-    ) AS stats
+    JOIN jv_mart.race_cards AS c ON c.race_id = r.race_id
+    JOIN jv_mart.race_results AS rr
+      ON rr.race_id = r.race_id
+     AND rr.horse_number = c.horse_number
+     AND rr.horse_id = c.horse_id
+    WHERE c.race_id = ANY(ARRAY(SELECT race_id FROM similar_races))
+      AND rr.race_id = ANY(ARRAY(SELECT race_id FROM similar_races))
+      AND rr.is_complete_result IS TRUE AND rr.is_starter IS TRUE
+      AND rr.result_status_code IN ('official','provisional_complete')
+    GROUP BY r.race_id, r.race_date, r.cohort, c.frame_number, rr.running_style_code, {_NORMALIZED_RUNNING_STYLE}
 )
 SELECT
     cohort,
@@ -151,7 +142,7 @@ WITH target AS MATERIALIZED (
 SELECT
     ARRAY_AGG(DISTINCT r.race_id ORDER BY r.race_id) AS race_codes,
     c.frame_number,
-    h.running_style_code,
+    rr.running_style_code,
     {_NORMALIZED_RUNNING_STYLE} AS running_style,
     COUNT(*)::bigint AS starts,
     COUNT(*) FILTER (WHERE rr.finish_position = 1)::bigint AS wins,
@@ -162,13 +153,17 @@ SELECT
     ROUND(AVG(rr.finish_position)::numeric, 3) AS average_finish_position
 FROM surface_races AS r
 JOIN jv_mart.race_cards AS c ON c.race_id = r.race_id
-JOIN jv_mart.race_results AS rr ON rr.race_id = c.race_id AND rr.horse_id = c.horse_id
-LEFT JOIN jv_mart.horse_runs AS h ON h.race_id = c.race_id AND h.horse_id = c.horse_id
-WHERE rr.is_complete_result IS TRUE
+JOIN jv_mart.race_results AS rr
+  ON rr.race_id = r.race_id
+ AND rr.horse_number = c.horse_number
+ AND rr.horse_id = c.horse_id
+WHERE c.race_id = ANY(ARRAY(SELECT race_id FROM surface_races))
+  AND rr.race_id = ANY(ARRAY(SELECT race_id FROM surface_races))
+  AND rr.is_complete_result IS TRUE
   AND rr.is_starter IS TRUE
   AND rr.result_status_code IN ('official', 'provisional_complete')
-GROUP BY c.frame_number, h.running_style_code, {_NORMALIZED_RUNNING_STYLE}
-ORDER BY c.frame_number, h.running_style_code
+GROUP BY c.frame_number, rr.running_style_code, {_NORMALIZED_RUNNING_STYLE}
+ORDER BY c.frame_number, rr.running_style_code
 """
 
 

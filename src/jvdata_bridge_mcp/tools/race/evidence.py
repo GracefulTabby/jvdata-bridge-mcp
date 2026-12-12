@@ -203,14 +203,15 @@ SELECT
 FROM jv_data.races AS r
 JOIN target_cards AS c ON c.race_id = r.race_id
 LEFT JOIN jv_data.race_entries AS re
-  ON re.race_id = c.race_id AND re.horse_number = c.horse_number
+  ON re.race_id = :race_code AND re.horse_number = c.horse_number
 LEFT JOIN jv_mart.race_results AS rr
-  ON rr.race_id = c.race_id
+  ON rr.race_id = :race_code
  AND rr.horse_number = c.horse_number
  AND (rr.is_final_result IS TRUE OR (:include_provisional AND rr.is_complete_result IS TRUE
       AND rr.result_status_code='provisional_complete'))
 LEFT JOIN jv_ref.code_2102_margins AS m ON m.code = rr.margin_code
-WHERE r.is_complete_result IS TRUE
+WHERE r.race_id = :race_code
+  AND r.is_complete_result IS TRUE
   AND (r.result_status_code='official' OR (:include_provisional AND r.result_status_code='provisional_complete'))
 ORDER BY c.horse_number
 LIMIT :limit

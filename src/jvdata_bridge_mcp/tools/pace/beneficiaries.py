@@ -173,8 +173,12 @@ WITH race_context AS MATERIALIZED (
      AND e.race_date >= tj.target_date - INTERVAL '365 days'
      AND {before_target_race_sql("e", "tj.target_date")}
     JOIN jv_mart.race_results AS rr
-      ON rr.race_id = e.race_id
+      ON rr.race_date = e.race_date
+     AND rr.race_id = e.race_id
+     AND rr.horse_number = e.horse_number
      AND rr.horse_id = e.horse_id
+     AND rr.race_date >= tj.target_date - INTERVAL '365 days'
+     AND rr.race_date <= tj.target_date
     WHERE (rr.is_final_result IS TRUE OR rr.result_status_code='provisional_complete')
       AND rr.is_complete_result IS TRUE AND rr.is_starter IS TRUE
 ), jockey_stats AS (

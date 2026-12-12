@@ -135,6 +135,41 @@ WITH target AS (
         ((same_surface AND surface_rank <= :condition_runs) OR
          (same_surface AND same_distance AND distance_rank <= :condition_runs) OR
          (same_course_distance AND course_rank <= :condition_runs)))
+), selected_race_ids AS MATERIALIZED (
+    SELECT DISTINCT race_id FROM selected_runs
+), selected_races AS MATERIALIZED (
+    SELECT pr.*
+    FROM jv_data.races AS pr
+    WHERE pr.race_id = ANY(ARRAY(SELECT race_id FROM selected_race_ids))
+), selected_cards AS MATERIALIZED (
+    SELECT DISTINCT ON (c.race_id, c.horse_id)
+        c.race_id, c.horse_id, c.horse_age, c.assigned_weight_kg, c.jockey_id, c.jockey_name,
+        c.trainer_name, c.body_weight_kg, c.body_weight_change_kg
+    FROM jv_mart.race_cards AS c
+    WHERE c.race_id = ANY(ARRAY(SELECT race_id FROM selected_race_ids))
+    ORDER BY c.race_id, c.horse_id, c.horse_number
+), selected_results AS MATERIALIZED (
+    SELECT DISTINCT ON (r.race_id, r.horse_id)
+        r.race_id, r.horse_id, r.margin_code, r.source_record_id, r.is_finisher
+    FROM jv_mart.race_results AS r
+    WHERE r.race_id = ANY(ARRAY(SELECT race_id FROM selected_race_ids))
+      AND (r.is_final_result IS TRUE OR r.result_status_code = 'provisional_complete')
+      AND r.is_complete_result IS TRUE
+    ORDER BY r.race_id, r.horse_id, r.source_record_id
+), selected_seconds AS MATERIALIZED (
+    SELECT r.race_id, MIN(r.elapsed_seconds) AS elapsed_seconds
+    FROM jv_mart.race_results AS r
+    WHERE r.race_id = ANY(ARRAY(SELECT race_id FROM selected_race_ids))
+      AND r.finish_position = 2
+      AND (r.is_final_result IS TRUE OR r.result_status_code = 'provisional_complete')
+      AND r.is_complete_result IS TRUE
+      AND r.is_finisher IS TRUE
+    GROUP BY r.race_id
+), selected_laps AS MATERIALIZED (
+    SELECT l.race_id, array_agg(l.lap_seconds ORDER BY l.lap_number) AS values
+    FROM jv_data.race_laps AS l
+    WHERE l.race_id = ANY(ARRAY(SELECT race_id FROM selected_race_ids))
+    GROUP BY l.race_id
 ), ranked_runs AS (
     SELECT
         h.target_horse_number AS horse_number,
@@ -180,29 +215,13 @@ WITH target AS (
             CASE WHEN :condition_runs > 0 AND h.same_surface AND h.same_distance AND h.distance_rank <= :condition_runs THEN 'same_surface_distance' END,
             CASE WHEN :condition_runs > 0 AND h.same_course_distance AND h.course_rank <= :condition_runs THEN 'same_course_distance' END], NULL) AS selection_reasons
     FROM selected_runs h
-    LEFT JOIN jv_data.races AS pr ON pr.race_id = h.race_id
-    LEFT JOIN LATERAL (
-        SELECT horse_age, assigned_weight_kg, jockey_id, jockey_name, trainer_name, body_weight_kg, body_weight_change_kg
-        FROM jv_mart.race_cards WHERE race_id = h.race_id AND horse_id = h.horse_id
-        ORDER BY horse_number LIMIT 1
-    ) pc ON TRUE
+    LEFT JOIN selected_races AS pr ON pr.race_id = h.race_id
+    LEFT JOIN selected_cards AS pc ON pc.race_id = h.race_id AND pc.horse_id = h.horse_id
     {class_join_sql("pr", "history_class", "pc.horse_age")}
-    LEFT JOIN LATERAL (
-        SELECT margin_code, source_record_id, is_finisher FROM jv_mart.race_results r
-        WHERE r.race_id = h.race_id AND r.horse_id = h.horse_id
-          AND (r.is_final_result IS TRUE OR r.result_status_code='provisional_complete') AND r.is_complete_result IS TRUE
-        ORDER BY r.source_record_id LIMIT 1
-    ) rr ON TRUE
+    LEFT JOIN selected_results AS rr ON rr.race_id = h.race_id AND rr.horse_id = h.horse_id
     LEFT JOIN jv_ref.code_2102_margins m ON m.code = rr.margin_code
-    LEFT JOIN LATERAL (
-        SELECT MIN(elapsed_seconds) AS elapsed_seconds FROM jv_mart.race_results
-        WHERE race_id = h.race_id AND finish_position = 2
-          AND (is_final_result IS TRUE OR result_status_code='provisional_complete') AND is_complete_result IS TRUE AND is_finisher IS TRUE
-    ) second ON TRUE
-    LEFT JOIN LATERAL (
-        SELECT array_agg(lap_seconds ORDER BY lap_number) AS values
-        FROM jv_data.race_laps WHERE race_id = h.race_id
-    ) lap ON TRUE
+    LEFT JOIN selected_seconds AS second ON second.race_id = h.race_id
+    LEFT JOIN selected_laps AS lap ON lap.race_id = h.race_id
 )
 SELECT *
 FROM ranked_runs

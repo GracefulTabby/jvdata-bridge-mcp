@@ -502,7 +502,7 @@
 
 **注意事項**: 指定レースの結果を直接読む。complete/officialを選択。ラップは完了結果が確認できる場合に返す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/evidence.py:360](../src/jvdata_bridge_mcp/tools/race/evidence.py#L360)
+**実装**: [src/jvdata_bridge_mcp/tools/race/evidence.py:361](../src/jvdata_bridge_mcp/tools/race/evidence.py#L361)
 
 **入力**
 
@@ -713,7 +713,7 @@
 
 **注意事項**: recent_runsは既定5。condition_runsは既定0で、指定すると直近の外にある同材質/距離/コース履歴も探す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/recent_form.py:217](../src/jvdata_bridge_mcp/tools/race/recent_form.py#L217)
+**実装**: [src/jvdata_bridge_mcp/tools/race/recent_form.py:236](../src/jvdata_bridge_mcp/tools/race/recent_form.py#L236)
 
 **入力**
 
@@ -823,7 +823,7 @@
 
 **注意事項**: 相手の実績も対象レース前かつ現在までの完了実績で集計する。クラス順序値を能力点と解釈しない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/opponent_class.py:279](../src/jvdata_bridge_mcp/tools/race/opponent_class.py#L279)
+**実装**: [src/jvdata_bridge_mcp/tools/race/opponent_class.py:296](../src/jvdata_bridge_mcp/tools/race/opponent_class.py#L296)
 
 **入力**
 
@@ -1977,7 +1977,7 @@
 
 **注意事項**: 対象レース前365日以内の直近最大30騎乗を集計する。騎手の今日の作戦や好不調を直接示すものではない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/jockey/recent_form.py:145](../src/jvdata_bridge_mcp/tools/jockey/recent_form.py#L145)
+**実装**: [src/jvdata_bridge_mcp/tools/jockey/recent_form.py:146](../src/jvdata_bridge_mcp/tools/jockey/recent_form.py#L146)
 
 **入力**
 
@@ -2114,7 +2114,7 @@
 
 **注意事項**: 馬は直近最大15走、騎手は対象前365日以内の最大80騎乗を参照し、確認済みの発走前JC騎手変更を反映する。特定ペースでの好走確率や確定した恩恵を示すモデルではない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/pace/beneficiaries.py:385](../src/jvdata_bridge_mcp/tools/pace/beneficiaries.py#L385)
+**実装**: [src/jvdata_bridge_mcp/tools/pace/beneficiaries.py:389](../src/jvdata_bridge_mcp/tools/pace/beneficiaries.py#L389)
 
 **入力**
 
@@ -2185,7 +2185,7 @@
 
 **注意事項**: 対象前365日以内の最大reference_races（既定80）騎乗を集計し、確認済みの発走前JC騎手変更を反映する。実際に発表された対象レースの作戦は取得していない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/pace/jockey_tactics.py:138](../src/jvdata_bridge_mcp/tools/pace/jockey_tactics.py#L138)
+**実装**: [src/jvdata_bridge_mcp/tools/pace/jockey_tactics.py:144](../src/jvdata_bridge_mcp/tools/pace/jockey_tactics.py#L144)
 
 **入力**
 
@@ -2756,7 +2756,7 @@
 
 **注意事項**: 3代血統は馬マスターの現在収録系譜を使い、父・母父の同場/同走路/距離帯（±200m）成績と道悪実績は対象レース前の完了実績からベイズ縮小付きで集計する（自身除外）。
 
-**実装**: [src/jvdata_bridge_mcp/tools/bloodline/scoreboard.py:184](../src/jvdata_bridge_mcp/tools/bloodline/scoreboard.py#L184)
+**実装**: [src/jvdata_bridge_mcp/tools/bloodline/scoreboard.py:192](../src/jvdata_bridge_mcp/tools/bloodline/scoreboard.py#L192)
 
 **入力**
 
@@ -2955,7 +2955,7 @@
 
 **注意事項**: 血統は現在収録の3代系譜。近走・自身の同走路/距離帯実績・父/母父の同距離帯および道悪実績は対象レース前の完了実績から重複なく1レコードで返す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/bloodline/form_profile.py:262](../src/jvdata_bridge_mcp/tools/bloodline/form_profile.py#L262)
+**実装**: [src/jvdata_bridge_mcp/tools/bloodline/form_profile.py:266](../src/jvdata_bridge_mcp/tools/bloodline/form_profile.py#L266)
 
 **入力**
 
@@ -3032,7 +3032,7 @@
 
 **注意事項**: race_codeのみ、またはracecourse_code+distance（+track_code）でコースを指定。完了実績から枠ゾーン・枠番・脚質・4角位置区分・良馬場対道悪の勝率/複勝率を集計する。特定馬の適性推定ではない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/course/advantage.py:322](../src/jvdata_bridge_mcp/tools/course/advantage.py#L322)
+**実装**: [src/jvdata_bridge_mcp/tools/course/advantage.py:327](../src/jvdata_bridge_mcp/tools/course/advantage.py#L327)
 
 **入力**
 
@@ -3240,7 +3240,7 @@
 
 **注意事項**: 分析当日より前と今日の同条件成績を重複なく分離する。小標本や能力・クラス・流れの影響を残すため、当日の恒常的な馬場バイアスと断定しない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/course/frame_style_stats.py:193](../src/jvdata_bridge_mcp/tools/course/frame_style_stats.py#L193)
+**実装**: [src/jvdata_bridge_mcp/tools/course/frame_style_stats.py:188](../src/jvdata_bridge_mcp/tools/course/frame_style_stats.py#L188)
 
 **入力**
 
@@ -3353,7 +3353,7 @@
 
 **日付基準**: 調教21日。対象開催日−21日を下限に、対象レースと現在時刻より前の品質有効な調教を取得。同じ日付の調教は実施時刻が分かるものだけを採用し、時刻不明を朝の調教と推測しない。21日間は現在日ではなく対象開催日から数える。
 
-**注意事項**: 軽め調整を除いた本追い切り基準のcondition/trend平均でcombined_scoreを算出し、ranked_entriesに全馬順位、top_performers/needs_attentionにlimit件ずつの抽出結果を返す。
+**注意事項**: 軽め調整を除いた本追い切り基準のcondition/trend平均でcombined_scoreを算出し、ranked_entriesに全馬順位、high_performers/low_performersにlimit件ずつの抽出結果を返す。
 
 **実装**: [src/jvdata_bridge_mcp/tools/training/condition_summary.py:307](../src/jvdata_bridge_mcp/tools/training/condition_summary.py#L307)
 
@@ -3580,7 +3580,7 @@
 
 **注意事項**: 同じ調教師を1クエリでまとめ、対象レース前の完了実出走から通算成績と直近1年（365日）成績を集計する。
 
-**実装**: [src/jvdata_bridge_mcp/tools/trainer/compare.py:108](../src/jvdata_bridge_mcp/tools/trainer/compare.py#L108)
+**実装**: [src/jvdata_bridge_mcp/tools/trainer/compare.py:120](../src/jvdata_bridge_mcp/tools/trainer/compare.py#L120)
 
 **入力**
 
@@ -3629,7 +3629,7 @@
 
 **注意事項**: 実出走（race_cards + entry_performances）から走路と4距離帯（短距離<=1400m、マイル1401〜1800m、中距離1801〜2200m、長距離>=2201m、またはallで全4区分）を集計する。race_code指定時は対象レース前の境界を適用する。
 
-**実装**: [src/jvdata_bridge_mcp/tools/trainer/distance_specialty.py:124](../src/jvdata_bridge_mcp/tools/trainer/distance_specialty.py#L124)
+**実装**: [src/jvdata_bridge_mcp/tools/trainer/distance_specialty.py:144](../src/jvdata_bridge_mcp/tools/trainer/distance_specialty.py#L144)
 
 **入力**
 

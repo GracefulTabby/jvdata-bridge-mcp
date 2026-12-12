@@ -27,11 +27,13 @@ def test_horse_performance_aggregates_only_final_result_rows() -> None:
 
 
 def test_jockey_recent_form_limits_entries_before_detail_lookups() -> None:
-    """直近30件を先に確定し、巨大な結果ビューとの結合を避ける。"""
+    """直近件数を先に確定し、対象レース行だけへJOINする。"""
 
     assert "recent AS MATERIALIZED" in JOCKEY_RECENT_FORM_SQL
-    assert JOCKEY_RECENT_FORM_SQL.index("LIMIT :limit") < JOCKEY_RECENT_FORM_SQL.index("LEFT JOIN LATERAL")
-    assert JOCKEY_RECENT_FORM_SQL.count("LEFT JOIN LATERAL") == 2
+    assert "eligible.race_date = e.race_date" in JOCKEY_RECENT_FORM_SQL
+    assert JOCKEY_RECENT_FORM_SQL.index("LIMIT :limit") < JOCKEY_RECENT_FORM_SQL.index(
+        "race.race_id = ANY(ARRAY(SELECT DISTINCT race_id FROM recent))"
+    )
 
 
 def test_pace_beneficiaries_fetches_horse_history_per_target_horse() -> None:
@@ -42,12 +44,12 @@ def test_pace_beneficiaries_fetches_horse_history_per_target_horse() -> None:
 
 
 def test_track_bias_aggregates_each_similar_race_before_the_final_grouping() -> None:
-    """同条件の全出走表を一括結合せず、対象レース単位で索引参照する。"""
+    """同条件の全出走表を全走査せず、対象レース配列で索引参照する。"""
 
     assert "similar_races AS MATERIALIZED" in TRACK_BIAS_SQL
     assert "per_race AS MATERIALIZED" in TRACK_BIAS_SQL
-    assert "CROSS JOIN LATERAL" in TRACK_BIAS_SQL
-    assert "WHERE c.race_id = r.race_id" in TRACK_BIAS_SQL
+    assert "c.race_id = ANY(ARRAY(SELECT race_id FROM similar_races))" in TRACK_BIAS_SQL
+    assert "rr.race_id = ANY(ARRAY(SELECT race_id FROM similar_races))" in TRACK_BIAS_SQL
     assert "rr.is_complete_result IS TRUE AND rr.is_starter IS TRUE" in TRACK_BIAS_SQL
 
 

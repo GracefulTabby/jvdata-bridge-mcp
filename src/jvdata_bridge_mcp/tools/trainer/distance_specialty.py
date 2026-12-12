@@ -67,7 +67,25 @@ class AnalyzeTrainerDistanceSpecialtyOutput(BaseModel):
 
 
 _SQL = f"""
-WITH runs AS MATERIALIZED (
+WITH matched_cards AS MATERIALIZED (
+    SELECT
+        c.race_id,
+        c.horse_number,
+        c.horse_id,
+        c.trainer_name,
+        c.distance_meters
+    FROM jv_mart.race_cards AS c
+    WHERE c.trainer_id = :trainer_code
+      AND c.race_date >= CAST(:start_date AS date) AND c.race_date < CAST(:end_date AS date)
+      AND {before_boundary_sql("c")}
+      AND c.venue_code BETWEEN '01' AND '10'
+      AND c.distance_meters IS NOT NULL
+      AND CASE
+              WHEN c.track_name LIKE '%障害%' THEN 'jump'
+              WHEN c.track_name LIKE '%芝%' THEN 'turf'
+              ELSE 'dirt'
+          END = :surface_code
+), runs AS MATERIALIZED (
     SELECT DISTINCT ON (r.race_id, r.horse_id)
         r.race_id,
         r.finish_position,
@@ -81,10 +99,12 @@ WITH runs AS MATERIALIZED (
             WHEN r.distance_meters <= 2200 THEN '中距離'
             ELSE '長距離'
         END AS distance_category
-    FROM jv_mart.race_cards AS c
-    JOIN jv_mart.race_results AS r ON r.race_id = c.race_id AND r.horse_id = c.horse_id
-    WHERE c.trainer_id = :trainer_code
-      AND c.race_date >= CAST(:start_date AS date) AND c.race_date < CAST(:end_date AS date)
+    FROM matched_cards AS c
+    JOIN jv_mart.race_results AS r
+      ON r.race_id = c.race_id
+     AND r.horse_number = c.horse_number
+     AND r.horse_id = c.horse_id
+    WHERE r.race_id = ANY(ARRAY(SELECT DISTINCT race_id FROM matched_cards))
       AND r.race_date >= CAST(:start_date AS date) AND r.race_date < CAST(:end_date AS date)
       AND {before_boundary_sql("r")}
       AND (r.is_final_result IS TRUE OR r.result_status_code = 'provisional_complete')

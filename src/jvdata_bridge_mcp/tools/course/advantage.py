@@ -133,8 +133,13 @@ WITH base_races AS MATERIALIZED (
         {_STYLE_EXPR} AS running_style
     FROM base_races AS br
     JOIN jv_mart.race_cards AS c ON c.race_id = br.race_id
-    JOIN jv_mart.race_results AS rr ON rr.race_id = c.race_id AND rr.horse_id = c.horse_id
-    WHERE rr.is_complete_result IS TRUE
+    JOIN jv_mart.race_results AS rr
+      ON rr.race_id = br.race_id
+     AND rr.horse_number = c.horse_number
+     AND rr.horse_id = c.horse_id
+    WHERE c.race_id = ANY(ARRAY(SELECT race_id FROM base_races))
+      AND rr.race_id = ANY(ARRAY(SELECT race_id FROM base_races))
+      AND rr.is_complete_result IS TRUE
       AND rr.is_starter IS TRUE
       AND rr.result_status_code IN ('official', 'provisional_complete')
 ), meta AS (

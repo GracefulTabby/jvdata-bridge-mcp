@@ -97,14 +97,11 @@ WITH target AS MATERIALIZED (
       AND c.horse_number IS NOT NULL
 
     ORDER BY c.race_id, c.horse_number, c.horse_id
-), ranked_history AS MATERIALIZED (
+), raw_ranked AS MATERIALIZED (
     SELECT
         c.horse_number, c.horse_id, c.horse_name,
         h.race_id AS past_race_code, h.race_date AS past_race_date,
-        r.race_name AS past_race_name,
-        history_class.class_name, history_class.class_fact,
-        r.starters AS field_size,
-        h.finish_position AS horse_finish_position,h.is_final_result,h.result_status_code,
+        h.finish_position AS horse_finish_position, h.is_final_result, h.result_status_code,
         CASE WHEN h.finish_position = 1 THEN 0.0 ELSE h.time_difference_seconds END
             AS horse_time_difference_seconds,
         ROW_NUMBER() OVER (
@@ -118,13 +115,32 @@ WITH target AS MATERIALIZED (
      AND (h.is_final_result IS TRUE OR h.result_status_code='provisional_complete')
      AND h.is_complete_result IS TRUE
      AND h.is_starter IS TRUE
-    JOIN jv_data.races AS r ON r.race_id = h.race_id
-    LEFT JOIN LATERAL (SELECT horse_age FROM jv_mart.race_cards
-        WHERE race_id = h.race_id AND horse_id = h.horse_id
-        ORDER BY horse_number LIMIT 1) pc ON TRUE
-    {class_join_sql("r", "history_class", "pc.horse_age")}
+), top_runs AS MATERIALIZED (
+    SELECT * FROM raw_ranked WHERE run_number <= :recent_runs
+), past_races AS MATERIALIZED (
+    SELECT r.*
+    FROM jv_data.races AS r
+    WHERE r.race_id = ANY(ARRAY(SELECT DISTINCT past_race_code FROM top_runs))
+), past_cards AS MATERIALIZED (
+    SELECT DISTINCT ON (c.race_id, c.horse_id)
+        c.race_id, c.horse_id, c.horse_age
+    FROM jv_mart.race_cards AS c
+    WHERE c.race_id = ANY(ARRAY(SELECT DISTINCT past_race_code FROM top_runs))
+    ORDER BY c.race_id, c.horse_id, c.horse_number
 ), selected_history AS MATERIALIZED (
-    SELECT * FROM ranked_history WHERE run_number <= :recent_runs
+    SELECT
+        tr.horse_number, tr.horse_id, tr.horse_name,
+        tr.past_race_code, tr.past_race_date,
+        r.race_name AS past_race_name,
+        history_class.class_name, history_class.class_fact,
+        r.starters AS field_size,
+        tr.horse_finish_position, tr.is_final_result, tr.result_status_code,
+        tr.horse_time_difference_seconds,
+        tr.run_number
+    FROM top_runs AS tr
+    JOIN past_races AS r ON r.race_id = tr.past_race_code
+    LEFT JOIN past_cards AS pc ON pc.race_id = tr.past_race_code AND pc.horse_id = tr.horse_id
+    {class_join_sql("r", "history_class", "pc.horse_age")}
 )
 SELECT
     h.horse_number, h.horse_id, h.horse_name, h.run_number,
@@ -141,6 +157,7 @@ SELECT
 FROM selected_history AS h
 LEFT JOIN jv_mart.race_results AS peer
   ON peer.race_id = h.past_race_code
+ AND peer.race_id = ANY(ARRAY(SELECT DISTINCT past_race_code FROM selected_history))
  AND peer.horse_id <> h.horse_id
  AND (peer.finish_position BETWEEN 1 AND 3 OR peer.horse_id IN (SELECT horse_id FROM target_cards))
  AND (peer.is_final_result IS TRUE OR peer.result_status_code='provisional_complete')

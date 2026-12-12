@@ -61,24 +61,36 @@ WITH target_cards AS MATERIALIZED (
         ARRAY_AGG(horse_number ORDER BY horse_number) AS horse_numbers
     FROM target_cards
     GROUP BY trainer_id
+), matched_cards AS MATERIALIZED (
+    SELECT
+        e.trainer_id,
+        e.race_id,
+        e.race_date,
+        e.horse_number,
+        e.horse_id,
+        t.race_date AS target_race_date
+    FROM target AS t
+    JOIN jv_mart.race_cards AS e
+      ON e.trainer_id = t.trainer_id
+     AND e.race_date >= t.race_date - INTERVAL '1825 days'
+     AND {before_target_race_sql("e", "t.race_date")}
 ), agg AS MATERIALIZED (
     SELECT
         e.trainer_id,
         COUNT(*) AS starts,
         COUNT(*) FILTER (WHERE rr.finish_position = 1) AS wins,
         COUNT(*) FILTER (WHERE rr.finish_position <= 3) AS top3_finishes,
-        COUNT(*) FILTER (WHERE e.race_date >= t.race_date - INTERVAL '365 days') AS recent_1y_starts,
-        COUNT(*) FILTER (WHERE e.race_date >= t.race_date - INTERVAL '365 days' AND rr.finish_position <= 3)
+        COUNT(*) FILTER (WHERE e.race_date >= e.target_race_date - INTERVAL '365 days') AS recent_1y_starts,
+        COUNT(*) FILTER (WHERE e.race_date >= e.target_race_date - INTERVAL '365 days' AND rr.finish_position <= 3)
             AS recent_1y_top3,
         SUM(rr.prize_money_yen) AS earned_prize_money_yen
-    FROM target AS t
-    JOIN jv_mart.race_cards AS e
-      ON e.trainer_id = t.trainer_id
-     AND e.race_date >= t.race_date - INTERVAL '1825 days'
-     AND {before_target_race_sql("e", "t.race_date")}
+    FROM matched_cards AS e
     JOIN jv_mart.race_results AS rr
-      ON rr.race_id = e.race_id AND rr.horse_id = e.horse_id
-    WHERE (rr.is_final_result IS TRUE OR rr.result_status_code = 'provisional_complete')
+      ON rr.race_id = e.race_id
+     AND rr.horse_number = e.horse_number
+     AND rr.horse_id = e.horse_id
+    WHERE rr.race_id = ANY(ARRAY(SELECT DISTINCT race_id FROM matched_cards))
+      AND (rr.is_final_result IS TRUE OR rr.result_status_code = 'provisional_complete')
       AND rr.is_complete_result IS TRUE
       AND rr.is_starter IS TRUE
     GROUP BY e.trainer_id

@@ -109,17 +109,26 @@ _STATS_SQL = f"""
 WITH links AS MATERIALIZED (
     SELECT *
     FROM jsonb_to_recordset(CAST(:links AS jsonb)) AS x(family_key text, horse_id text)
-), scope_runs AS MATERIALIZED (
+), wet_races AS MATERIALIZED (
+    SELECT wr.race_id
+    FROM jv_data.races AS wr
+    WHERE {before_target_race_sql("wr", "CAST(:target_date AS date)")}
+      AND wr.venue_code BETWEEN '01' AND '10'
+      AND CASE WHEN :surface = 'turf' THEN wr.turf_condition_name ELSE wr.dirt_condition_name END
+          IN ('稍重', '重', '不良')
+), per_horse AS MATERIALIZED (
     SELECT
         h.horse_id,
-        h.distance_meters,
-        h.finish_position,
-        CASE
-            WHEN :surface = 'turf' THEN r.turf_condition_name
-            ELSE r.dirt_condition_name
-        END AS ground
+        COUNT(*) FILTER (WHERE h.distance_meters BETWEEN :distance_min AND :distance_max) AS course_starts,
+        COUNT(*) FILTER (WHERE h.distance_meters BETWEEN :distance_min AND :distance_max AND h.finish_position = 1)
+            AS course_wins,
+        COUNT(*) FILTER (
+            WHERE h.distance_meters BETWEEN :distance_min AND :distance_max AND h.finish_position BETWEEN 1 AND 3
+        ) AS course_top3,
+        COUNT(*) FILTER (WHERE wr.race_id IS NOT NULL) AS wet_starts,
+        COUNT(*) FILTER (WHERE wr.race_id IS NOT NULL AND h.finish_position BETWEEN 1 AND 3) AS wet_top3
     FROM jv_mart.horse_runs AS h
-    LEFT JOIN jv_data.races AS r ON r.race_id = h.race_id
+    LEFT JOIN wet_races AS wr ON wr.race_id = h.race_id
     WHERE h.horse_id = ANY(:relative_horse_ids)
       AND {before_target_race_sql("h", "CAST(:target_date AS date)")}
       AND (h.is_final_result IS TRUE OR h.result_status_code = 'provisional_complete')
@@ -131,20 +140,19 @@ WITH links AS MATERIALIZED (
               WHEN h.track_name LIKE '%芝%' THEN 'turf'
               ELSE 'dirt'
           END = :surface
+      AND (h.distance_meters BETWEEN :distance_min AND :distance_max OR wr.race_id IS NOT NULL)
+    GROUP BY h.horse_id
 )
 SELECT
     l.family_key,
-    COUNT(*) FILTER (WHERE h.distance_meters BETWEEN :distance_min AND :distance_max) AS course_starts,
-    COUNT(DISTINCT h.horse_id) FILTER (WHERE h.distance_meters BETWEEN :distance_min AND :distance_max)
-        AS course_sample_horses,
-    COUNT(*) FILTER (WHERE h.distance_meters BETWEEN :distance_min AND :distance_max AND h.finish_position = 1)
-        AS course_wins,
-    COUNT(*) FILTER (WHERE h.distance_meters BETWEEN :distance_min AND :distance_max AND h.finish_position BETWEEN 1 AND 3)
-        AS course_top3,
-    COUNT(*) FILTER (WHERE h.ground IN ('稍重', '重', '不良')) AS wet_starts,
-    COUNT(*) FILTER (WHERE h.ground IN ('稍重', '重', '不良') AND h.finish_position BETWEEN 1 AND 3) AS wet_top3
+    COALESCE(SUM(ph.course_starts), 0)::bigint AS course_starts,
+    COUNT(*) FILTER (WHERE ph.course_starts > 0)::bigint AS course_sample_horses,
+    COALESCE(SUM(ph.course_wins), 0)::bigint AS course_wins,
+    COALESCE(SUM(ph.course_top3), 0)::bigint AS course_top3,
+    COALESCE(SUM(ph.wet_starts), 0)::bigint AS wet_starts,
+    COALESCE(SUM(ph.wet_top3), 0)::bigint AS wet_top3
 FROM links AS l
-JOIN scope_runs AS h ON h.horse_id = l.horse_id
+JOIN per_horse AS ph ON ph.horse_id = l.horse_id
 GROUP BY l.family_key
 """
 

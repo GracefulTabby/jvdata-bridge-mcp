@@ -65,7 +65,7 @@ class JockeyRecentFormOutput(BaseModel):
     form: list[JockeyRecentFormItem] = Field(description="騎手の直近成績")
 
 
-_NORMALIZED_RUNNING_STYLE = normalized_running_style_sql("result.running_style_code")
+_NORMALIZED_RUNNING_STYLE = normalized_running_style_sql("e.running_style_code")
 
 
 _SQL = f"""
@@ -81,17 +81,31 @@ WITH target AS MATERIALIZED (
         e.race_date,
         e.venue_code,
         e.horse_id,
-        e.horse_name
+        e.horse_name,
+        eligible.finish_position,
+        eligible.is_finisher,
+        eligible.abnormality_code,
+        eligible.is_final_result,
+        eligible.result_status_code,
+        eligible.final_win_odds,
+        eligible.final_win_popularity,
+        eligible.running_style_code
     FROM jv_mart.race_cards AS e
-    JOIN jv_mart.race_results eligible ON eligible.race_id = e.race_id AND eligible.horse_id = e.horse_id
-      AND (eligible.is_final_result IS TRUE OR eligible.result_status_code='provisional_complete')
-      AND eligible.is_complete_result IS TRUE AND eligible.is_starter IS TRUE
     CROSS JOIN target AS t
+    JOIN jv_mart.race_results AS eligible
+      ON eligible.race_date = e.race_date
+     AND eligible.race_id = e.race_id
+     AND eligible.horse_number = e.horse_number
+     AND eligible.horse_id = e.horse_id
+     AND eligible.race_date >= t.race_date - (CAST(:lookback_days AS integer) * INTERVAL '1 day')
+     AND eligible.race_date <= t.race_date
+     AND (eligible.is_final_result IS TRUE OR eligible.result_status_code='provisional_complete')
+     AND eligible.is_complete_result IS TRUE AND eligible.is_starter IS TRUE
     WHERE e.jockey_id = :jockey_code
       AND e.race_date >= t.race_date - (CAST(:lookback_days AS integer) * INTERVAL '1 day')
       AND {before_target_race_sql("e", "t.race_date")}
       AND e.venue_code BETWEEN '01' AND '10'
-    ORDER BY e.race_id, e.horse_id
+    ORDER BY e.race_id, e.horse_id, eligible.source_record_id
 ), recent AS MATERIALIZED (
     SELECT * FROM candidates
     ORDER BY race_date DESC, race_id DESC, horse_id
@@ -109,32 +123,19 @@ SELECT
     race.track_name,
     e.horse_id,
     e.horse_name,
-    result.finish_position, result.is_finisher, result.abnormality_code, result.is_final_result, result.result_status_code,
-    result.final_win_odds,
-    result.final_win_popularity,
-    result.running_style_code,
+    e.finish_position,
+    e.is_finisher,
+    e.abnormality_code,
+    e.is_final_result,
+    e.result_status_code,
+    e.final_win_odds,
+    e.final_win_popularity,
+    e.running_style_code,
     {_NORMALIZED_RUNNING_STYLE} AS running_style
 FROM recent AS e
-LEFT JOIN LATERAL (
-    SELECT r.race_name, r.venue_name, r.distance_meters, r.track_name
-    FROM jv_data.races AS r
-    WHERE r.race_id = e.race_id
-    LIMIT 1
-) AS race ON TRUE
-LEFT JOIN LATERAL (
-    SELECT
-        rr.finish_position, rr.is_finisher, rr.abnormality_code, rr.is_final_result, rr.result_status_code,
-        rr.final_win_odds,
-        rr.final_win_popularity,
-        rr.running_style_code
-    FROM jv_mart.race_results AS rr
-    WHERE rr.race_id = e.race_id
-      AND rr.horse_id = e.horse_id
-      AND (rr.is_final_result IS TRUE OR rr.result_status_code='provisional_complete')
-      AND rr.is_complete_result IS TRUE AND rr.is_starter IS TRUE
-    ORDER BY rr.source_record_id
-    LIMIT 1
-) AS result ON TRUE
+LEFT JOIN jv_data.races AS race
+  ON race.race_id = e.race_id
+ AND race.race_id = ANY(ARRAY(SELECT DISTINCT race_id FROM recent))
 ORDER BY e.race_date DESC, e.race_id DESC
 """
 
