@@ -122,6 +122,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     serve.add_argument("--host", default=DEFAULT_HOST)
     serve.add_argument("--port", type=int, default=DEFAULT_PORT)
+    serve.add_argument("--http-path", default=None, help="Streamable HTTPのエンドポイントパス（未指定時は環境変数または/mcp）。")
     serve.add_argument("--pid-file", type=Path)
 
     subparsers.add_parser("doctor", help="設定とデータベース接続を検証する。")
@@ -346,6 +347,7 @@ def _serve(args: argparse.Namespace) -> int:
             args.transport,
             host=args.host,
             port=args.port,
+            http_path=args.http_path,
             instance_id=metadata.instance_id,
             started_at=metadata.started_at,
         )

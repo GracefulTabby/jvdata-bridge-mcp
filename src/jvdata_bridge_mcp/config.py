@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from sqlalchemy.engine import URL, make_url
 
 ENV_PREFIX: str = "JVDATA_BRIDGE_MCP_"
+DEFAULT_HTTP_PATH: str = "/mcp"
 DATA_SCHEMA: str = "jv_data"
 MART_SCHEMA: str = "jv_mart"
 REF_SCHEMA: str = "jv_ref"
@@ -17,6 +18,21 @@ REF_SCHEMA: str = "jv_ref"
 
 class JvDataConfigurationError(ValueError):
     """jvdata bridge MCPの設定が不正な場合に送出する。"""
+
+
+def normalize_http_path(raw_value: str | None) -> str:
+    """Streamable HTTPのエンドポイントパスを検証・正規化する。"""
+
+    if raw_value is None or not raw_value.strip():
+        return DEFAULT_HTTP_PATH
+    path = raw_value.strip()
+    if not path.startswith("/") or any(char.isspace() or char in "?#" for char in path):
+        raise JvDataConfigurationError(f"{ENV_PREFIX}HTTP_PATH must start with '/' and contain no whitespace, '?' or '#'")
+    if len(path) > 1:
+        path = path.rstrip("/")
+    if path in ("", "/health"):
+        raise JvDataConfigurationError(f"{ENV_PREFIX}HTTP_PATH cannot be '/' or '/health'")
+    return path
 
 
 def _read_positive_int(environ: Mapping[str, str], name: str, default: int, *, allow_zero: bool = False) -> int:
@@ -67,6 +83,8 @@ class JvDataSettings:
     connect_timeout_seconds: int = 5
     command_timeout_seconds: int = 60
     max_rows: int = 200
+    http_path: str = DEFAULT_HTTP_PATH
+    http_bearer_token: str | None = None
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "JvDataSettings":
@@ -93,6 +111,8 @@ class JvDataSettings:
             connect_timeout_seconds=_read_positive_int(source, f"{ENV_PREFIX}CONNECT_TIMEOUT_SECONDS", 5),
             command_timeout_seconds=_read_positive_int(source, f"{ENV_PREFIX}COMMAND_TIMEOUT_SECONDS", 60),
             max_rows=_read_positive_int(source, f"{ENV_PREFIX}MAX_ROWS", 200),
+            http_path=normalize_http_path(_first_value(source, f"{ENV_PREFIX}HTTP_PATH")),
+            http_bearer_token=_first_value(source, f"{ENV_PREFIX}HTTP_BEARER_TOKEN"),
         )
 
     def sqlalchemy_url(self) -> URL:

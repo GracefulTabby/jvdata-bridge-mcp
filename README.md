@@ -122,6 +122,7 @@ uv run jvdata-bridge-mcp serve --transport streamable-http --host 127.0.0.1 --po
 
 * **MCP Endpoint**: [http://127.0.0.1:8765/mcp](http://127.0.0.1:8765/mcp)
 * **Health check**: [http://127.0.0.1:8765/health](http://127.0.0.1:8765/health)
+* **リモート接続時のアクセス保護**: リバースプロキシ経由で ChatGPT 等から個人接続する場合は、`JVDATA_BRIDGE_MCP_HTTP_PATH`（推測不能な秘密パス）や `JVDATA_BRIDGE_MCP_HTTP_BEARER_TOKEN`、プロキシ側のアクセス制限を必ず設定し、第三者がアクセスできない状態で運用してください（詳細は[トランスポート](docs/transports.md)を参照）。
 
 ---
 
@@ -140,4 +141,5 @@ uv run jvdata-bridge-mcp serve --transport streamable-http --host 127.0.0.1 --po
 
 * **詳細仕様**: [アーキテクチャ](docs/architecture.md) | [設定](docs/configuration.md) | [DB仕様](docs/database-contract.md) | [ツール一覧](docs/tool-catalog.md) | [トランスポート](docs/transports.md) | [発走前予想コンテキスト](docs/forecast-context.md)
 * **ライセンス**: [Apache License 2.0](LICENSE) (Copyright 2026 Ryuya Matsumoto)
+* **JRA-VAN 利用規約の遵守**: 参照する競馬データは JRA-VAN DataLab. 契約者ご本人の私的利用の範囲に限定して使用してください。第三者がアクセス可能な状態でのエンドポイント公開・共有・データ再配布は禁止されています。生成AIサービスと連携する際は、入力データが学習等に利用されない設定（オプトアウト設定等）を有効にしてください。
 * ※ 競馬データ、JV-Link、外部モデル等の権利はそれぞれの提供元に帰属します。

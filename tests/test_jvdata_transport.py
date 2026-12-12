@@ -99,9 +99,17 @@ def _free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def _start_http_server(port: int, *, database_url: str | None = None) -> subprocess.Popen[str]:
+def _start_http_server(
+    port: int,
+    *,
+    database_url: str | None = None,
+    extra_env: dict[str, str] | None = None,
+) -> subprocess.Popen[str]:
     """テスト用Streamable HTTPプロセスを起動する。"""
 
+    env = _test_environment(database_url)
+    if extra_env:
+        env.update(extra_env)
     return subprocess.Popen(
         [
             # A Windows console launcher spawns Python as a child; launch the module
@@ -118,7 +126,7 @@ def _start_http_server(port: int, *, database_url: str | None = None) -> subproc
             str(port),
         ],
         cwd=REPOSITORY_ROOT,
-        env=_test_environment(database_url),
+        env=env,
         start_new_session=os.name == "posix",
         creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0,
         stdout=subprocess.PIPE,
@@ -233,6 +241,57 @@ def test_streamable_http_protocol_surface() -> None:
     """Streamable HTTPはcanonical 50ツール一覧を返す。"""
 
     _exercise_http()
+
+
+def test_streamable_http_secret_path_and_bearer_token() -> None:
+    """Streamable HTTPの秘密エンドポイントパスとBearer認証が第三者アクセスを拒否する。"""
+
+    port = _free_port()
+    secret_path = "/mcp/secret-connector-path"
+    bearer_token = "private-subscriber-token"
+    process = _start_http_server(
+        port,
+        extra_env={
+            "JVDATA_BRIDGE_MCP_HTTP_PATH": secret_path,
+            "JVDATA_BRIDGE_MCP_HTTP_BEARER_TOKEN": bearer_token,
+        },
+    )
+    server_pid = None
+    try:
+        health = _wait_for_health(port, process)
+        assert health["status"] == "ok"
+        server_pid = health["pid"]
+
+        unauth_default = httpx.post(f"http://127.0.0.1:{port}/mcp", timeout=5.0, trust_env=False)
+        assert unauth_default.status_code == 401
+
+        unauth_secret = httpx.post(f"http://127.0.0.1:{port}{secret_path}", timeout=5.0, trust_env=False)
+        assert unauth_secret.status_code == 401
+
+        wrong_path_authed = httpx.post(
+            f"http://127.0.0.1:{port}/mcp",
+            headers={"Authorization": f"Bearer {bearer_token}"},
+            timeout=5.0,
+            trust_env=False,
+        )
+        assert wrong_path_authed.status_code == 404
+
+        async def exercise() -> None:
+            async with httpx.AsyncClient(
+                headers={"Authorization": f"Bearer {bearer_token}"},
+                timeout=httpx.Timeout(20.0),
+                trust_env=False,
+            ) as http_client:
+                async with streamable_http_client(
+                    f"http://127.0.0.1:{port}{secret_path}",
+                    http_client=http_client,
+                ) as (read_stream, write_stream, _):
+                    async with ClientSession(read_stream, write_stream) as session:
+                        await asyncio.wait_for(_assert_client_surface(session), timeout=25)
+
+        asyncio.run(exercise())
+    finally:
+        _terminate_http_process(process, server_pid)
 
 
 @pytest.fixture
