@@ -14,8 +14,9 @@ from decimal import Decimal
 from typing import TypeAlias
 
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
-from jvdata_bridge_mcp.database import JvDataDatabase
+from jvdata_bridge_mcp.database import JvDataDatabase, JvDataDatabaseError
 
 JsonRow: TypeAlias = dict[str, object]
 
@@ -104,17 +105,29 @@ async def _fetch_db_rows(
     statement_timeout_seconds: int | None,
     disable_jit: bool,
 ) -> list[JsonRow]:
-    """実DBへの1回の読み取り。"""
+    """実DBへの1回の読み取り。生のSQL文や接続URLはエラーへ露出しない。"""
 
     statement = text(statement_sql)
-    if statement_timeout_seconds is None:
-        async with database.read_connection() as connection:
-            if disable_jit:
-                await connection.execute(text("SET LOCAL jit = off"))
-            result = await connection.execute(statement, payload)
-    else:
-        async with database.read_connection(statement_timeout_seconds=statement_timeout_seconds) as connection:
-            if disable_jit:
-                await connection.execute(text("SET LOCAL jit = off"))
-            result = await connection.execute(statement, payload)
+    try:
+        if statement_timeout_seconds is None:
+            async with database.read_connection() as connection:
+                if disable_jit:
+                    await connection.execute(text("SET LOCAL jit = off"))
+                result = await connection.execute(statement, payload)
+        else:
+            async with database.read_connection(statement_timeout_seconds=statement_timeout_seconds) as connection:
+                if disable_jit:
+                    await connection.execute(text("SET LOCAL jit = off"))
+                result = await connection.execute(statement, payload)
+    except JvDataDatabaseError:
+        raise
+    except SQLAlchemyError as exc:
+        message = str(getattr(exc, "orig", exc)).splitlines()[0]
+        if (
+            "QueryCanceled" in type(getattr(exc, "orig", exc)).__name__
+            or "タイムアウト" in message
+            or "timeout" in message.lower()
+        ):
+            raise RuntimeError("database query timed out") from None
+        raise RuntimeError(f"database query failed: {type(getattr(exc, 'orig', exc)).__name__}") from None
     return [json_row(row) for row in result.mappings().all()]

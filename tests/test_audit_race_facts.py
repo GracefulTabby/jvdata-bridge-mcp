@@ -11,9 +11,35 @@ def test_grade_is_not_a_substitute_for_jra_age_condition() -> None:
     assert "競走条件コード 5歳以上条件" in sql
     assert "distinct_conditions = 1" in sql
     assert "r.grade_name" in sql and "NULLIF(r.grade_name" not in sql
+    assert "code_2005_race_types" in sql
+    assert "code_2006_race_symbols" in sql
+    assert "code_2008_weight_types" in sql
     assert CLASS_NAMES["005"] == "1勝クラス"
     assert CLASS_RANKS["999"] == 60
     assert "001" not in CLASS_RANKS
+
+
+def test_text_and_class_fact_id_helpers() -> None:
+    from jvdata_bridge_mcp.tools._text import (
+        clean_person_name,
+        clean_sentinel_name,
+        clean_whitespace,
+        normalize_horse_number,
+        relevant_track_condition,
+    )
+    from jvdata_bridge_mcp.tools.race._class_facts import format_class_fact_id
+
+    assert clean_whitespace("平地　芝 　　右回り 外回り") == "平地 芝 右回り 外回り"
+    assert clean_person_name("戸崎　圭太") == "戸崎圭太"
+    assert (
+        clean_sentinel_name("下記以外　または未設定・未整備時の初期値(主に地方競馬・海外国際レースに関するデータ)")
+        is None
+    )
+    assert normalize_horse_number("05") == 5
+    assert normalize_horse_number(12) == 12
+    assert relevant_track_condition("24", "未設定・未整備時の初期値(主に地方競馬)", "稍重") == "稍重"
+    assert format_class_fact_id("2026121306050411", 4) == "jra-class:2026121306050411:age4"
+    assert format_class_fact_id("2026121306050411", None) == "jra-class:2026121306050411:race"
 
 
 def test_every_recent_run_can_expose_training_independent_facts() -> None:
