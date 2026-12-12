@@ -82,7 +82,7 @@ def test_evaluation_maps_internal_scores_to_descriptive_rank(monkeypatch: pytest
 
     assert output.race_code == RACE_1
     assert output.count == 1
-    assert output.items[0].horse_number == "01"
+    assert output.items[0].horse_number == 1
     assert output.items[0].rank == "A"
     assert "有効4F 4本" in output.items[0].rank_reason
     assert set(output.model_dump()) == {"race_code", "items", "count"}
@@ -187,10 +187,58 @@ def test_entry_detail_returns_recent_history_and_valid_best_times(monkeypatch: p
     monkeypatch.setattr(entry_detail, "fetch_rows", fake_fetch_rows)
     output = asyncio.run(entry_detail.build_training_entry_detail_tool(object())("01", RACE_1))
 
-    assert output.horse_number == "01"
+    assert output.horse_number == 1
     assert output.condition_score is not None
     assert output.best_times["f4"]["time"] == 60.0
     assert len(output.recent_history) == 2
+
+
+def test_breeze_anchor_ignores_weekend_loosener_penalty() -> None:
+    """週末の軽め調整（74秒台）が直前にあっても追い切り評価が不当に低下しない。"""
+
+    rows: list[Mapping[str, object]] = [
+        {
+            "quality_status": "valid",
+            "training_type": "坂路",
+            "training_center_code": "miho",
+            "course_code": "1",
+            "four_furlongs_seconds": 74.0,
+            "lap_400_200_seconds": 18.0,
+            "lap_200_0_seconds": 17.5,
+        },
+        {
+            "quality_status": "valid",
+            "training_type": "坂路",
+            "training_center_code": "miho",
+            "course_code": "1",
+            "four_furlongs_seconds": 52.2,
+            "lap_400_200_seconds": 12.6,
+            "lap_200_0_seconds": 11.7,
+        },
+        {
+            "quality_status": "valid",
+            "training_type": "坂路",
+            "training_center_code": "miho",
+            "course_code": "1",
+            "four_furlongs_seconds": 54.0,
+            "lap_400_200_seconds": 13.0,
+            "lap_200_0_seconds": 12.4,
+        },
+        {
+            "quality_status": "valid",
+            "training_type": "坂路",
+            "training_center_code": "miho",
+            "course_code": "1",
+            "four_furlongs_seconds": 55.2,
+            "lap_400_200_seconds": 13.4,
+            "lap_200_0_seconds": 12.9,
+        },
+    ]
+
+    condition, trend, comparable_count = relative_training_scores(rows)
+    assert comparable_count == 4
+    assert condition is not None and condition >= 7.0
+    assert trend is not None and trend >= 5.0
 
 
 def test_intensity_keeps_active_cards_with_no_valid_sessions_as_null(monkeypatch: pytest.MonkeyPatch) -> None:

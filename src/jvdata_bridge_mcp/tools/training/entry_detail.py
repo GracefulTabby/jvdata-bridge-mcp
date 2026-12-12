@@ -1,8 +1,7 @@
-"""指定馬の直前21日調教詳細を取得するMCPツール。"""
+"""指定馬または全頭の直前21日調教詳細を本追い切り・ラッププロファイル付きで取得するMCPツール。"""
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from typing import Annotated, Callable
 
@@ -11,26 +10,19 @@ from pydantic import BaseModel, ConfigDict, Field
 from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._race_boundary import training_before_target_sql
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import FlexibleHorseNumber, clean_whitespace, normalize_horse_number
 from jvdata_bridge_mcp.tools.training._normalization import (
-    display_horse_number,
+    classify_session_kind,
     display_training_center,
     is_plausible_four_furlongs_seconds,
+    lap_acceleration_profile,
+    parse_horse_number_int,
     relative_training_scores,
     valid_training_quality_sql,
 )
 
-HorseNumber = Annotated[str, Field(description="出走表上の馬番")]
 RaceCode = Annotated[str, Field(description="対象レースを識別する16桁のレースコード")]
-_HORSE_NUMBER_PATTERN = re.compile(r"(?:0?[1-9]|1[0-8])\Z")
 _VALID_QUALITY = valid_training_quality_sql("s")
-
-
-def _normalize_horse_number(value: str) -> int:
-    """馬番をDB照会用の整数へ正規化する。"""
-
-    if not isinstance(value, str) or _HORSE_NUMBER_PATTERN.fullmatch(value) is None:
-        raise ValueError("horse_number must be an ASCII number from 1 to 18")
-    return int(value)
 
 
 class TrainingHorseDetail(BaseModel):
@@ -39,14 +31,18 @@ class TrainingHorseDetail(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     race_code: str = Field(description="レースコード")
-    horse_number: str = Field(default="", description="出走表上の馬番。一括取得時は空")
-    horse_name: str = Field(default="", description="馬名。一括取得時は空")
-    condition_score: float | None = Field(default=None, description="自己内相対condition score。比較不能時はnull")
-    trend_score: float | None = Field(default=None, description="自己内相対trend score。比較不足時は5")
-    best_times: dict[str, dict[str, object]] = Field(default_factory=dict, description="直前期間における最良時計")
+    horse_number: int | None = Field(
+        default=None, description="出走表上の馬番（1〜18）。一括取得親オブジェクトではnull"
+    )
+    horse_name: str = Field(default="", description="馬名。一括取得親オブジェクトでは空")
+    condition_score: float | None = Field(default=None, description="本追い切り優先の自己内相対condition score")
+    trend_score: float | None = Field(default=None, description="本追い切り優先の自己内相対trend score")
+    best_times: dict[str, dict[str, object]] = Field(
+        default_factory=dict, description="直前期間における最良時計・追い切り"
+    )
     recent_history: list[dict[str, object]] = Field(default_factory=list, description="指定数の調教履歴")
     score_semantics: str = Field(
-        default="descriptive_clock_comparison; fitness_unknown", description="condition/trend scoreの意味"
+        default="descriptive_breeze_clock_comparison; fitness_unknown", description="condition/trend scoreの意味"
     )
     session_count: int = Field(default=0, description="有効調教の件数。一括取得時は全頭の合計")
     comparable_session_count: int = Field(
@@ -87,7 +83,6 @@ WITH target AS MATERIALIZED (
     WHERE c.race_id = :race_code
       AND c.horse_number = :horse_number
       AND c.horse_id IS NOT NULL
-
     ORDER BY c.race_id, c.horse_number, c.horse_id
 )
 SELECT
@@ -162,12 +157,16 @@ def _history_item(row: Mapping[str, object]) -> dict[str, object]:
     f4 = _float(row, "four_furlongs_seconds")
     f3 = _float(row, "three_furlongs_seconds")
     f2 = _float(row, "two_furlongs_seconds")
+    lap_prev = _float(row, "lap_400_200_seconds")
     f1 = _float(row, "lap_200_0_seconds")
     laps = [round(f4 - f3, 2), round(f3 - f2, 2), round(f2 - f1, 2), f1] if None not in {f4, f3, f2, f1} else []
+    accel_delta, lap_profile = lap_acceleration_profile(lap_prev, f1)
+    training_type = row.get("training_type") or "unknown"
     return {
         "datetime": training_at,
         "training_center": display_training_center(row.get("training_center_code")),
-        "training_type": row.get("training_type") or "unknown",
+        "training_type": training_type,
+        "session_kind": classify_session_kind(training_type, f4),
         "course": row.get("course_code"),
         "direction": row.get("direction_code"),
         "time_4f": f4,
@@ -178,6 +177,8 @@ def _history_item(row: Mapping[str, object]) -> dict[str, object]:
         "last_1f": f1,
         "lap_times": laps,
         "lap_order": "start_to_finish",
+        "lap_acceleration_delta": accel_delta,
+        "lap_profile": lap_profile,
         "evaluation_comment": None,
         "evaluation_points": None,
     }
@@ -213,18 +214,18 @@ def build_training_entry_detail_tool(database: JvDataDatabase) -> Callable[..., 
     """共有read-only DBを注入したtraining_entry_detail関数を作る。"""
 
     async def training_entry_detail(
-        horse_number: HorseNumber = "",
+        horse_number: FlexibleHorseNumber = "",
         race_code: RaceCode = "",
         all_horses: Annotated[bool, Field(description="全出走馬を一括取得。この場合馬番は省略可能")] = False,
         history_limit: Annotated[int, Field(description="返す履歴数。0なら21日内を全件返す")] = 3,
     ) -> TrainingEntryDetailOutput:
         """直前21日調教を取得する。all_horses=trueで全頭一括、history_limit=0で全履歴。
 
-        最良時計には同じ一本の4F/1F/6Fと場所を添える。時計の自己内評価は状態の確率ではない。
-        追い方・併せ・北海道での調整が未収録ならunknownとする。
+        各セッションを本追い切り(breeze)と軽め調整(light_conditioning)に分類し、
+        終い2F→1Fの加速プロファイルと最良時計（同一セッションの4F/1F/6Fと場所）を返す。
         """
 
-        normalized_horse_number = None if all_horses else _normalize_horse_number(horse_number)
+        normalized_horse_number = None if all_horses else normalize_horse_number(horse_number)
         if history_limit < 0:
             raise ValueError("history_limit must be nonnegative")
         rows = await fetch_rows(
@@ -264,17 +265,29 @@ def _detail(
         key = (row.get("training_type"), row.get("training_center_code"), row.get("course_code"))
         cohorts.setdefault(key, []).append(row)
     strongest = [_best_payload(group, "four_furlongs_seconds") for group in cohorts.values()]
+    breezes = [
+        row
+        for row in sessions
+        if classify_session_kind(
+            row.get("training_type"),
+            _float(row, "four_furlongs_seconds"),
+        )
+        == "breeze"
+    ]
     best_times: dict[str, dict[str, object]] = {}
     best_f4 = _best_payload(sessions, "four_furlongs_seconds")
     best_f1 = _best_payload(sessions, "lap_200_0_seconds")
+    best_breeze = _best_payload(breezes, "four_furlongs_seconds")
     if best_f4 is not None:
         best_times["f4"] = best_f4
     if best_f1 is not None:
         best_times["last_1f"] = best_f1
+    if best_breeze is not None:
+        best_times["best_breeze"] = best_breeze
     return TrainingHorseDetail(
         race_code=race_code,
-        horse_number=display_horse_number(first.get("horse_number") or horse_number),
-        horse_name=str(first.get("horse_name") or ""),
+        horse_number=parse_horse_number_int(first.get("horse_number")) or horse_number,
+        horse_name=clean_whitespace(first.get("horse_name")) or "",
         condition_score=condition,
         trend_score=trend,
         best_times=best_times,
@@ -285,8 +298,7 @@ def _detail(
         best_sessions_by_cohort=[item for item in strongest if item is not None],
         missing_reason=None if sessions else "no_valid_stored_HC_WC_sessions_in_previous_21_days",
         score_semantics=(
-            "condition: 直前21日の最新調教種別における有効4F時計の自己内相対score。"
+            "condition: 直前21日の最良本追い切り（不在時は最新有効session）の自己内相対4F score。"
             " 比較は同種・同センター・同コース。trend: 直近2本とそれ以前の差分。"
-            " 時計不足時はnullまたは中立5。遅い調整時計も含むためDを不調と解釈しない。"
         ),
     )

@@ -1,4 +1,4 @@
-"""直前21日の調教本数と有効4F時計から強度を計算するMCPツール。"""
+"""直前21日の追い切り本数・軽め調整本数・コース別強度・終い鋭さから調教強度を計算するMCPツール。"""
 
 from __future__ import annotations
 
@@ -11,19 +11,22 @@ from pydantic import BaseModel, ConfigDict, Field
 from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._race_boundary import training_before_target_sql
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import clean_whitespace
 from jvdata_bridge_mcp.tools.training._normalization import (
-    display_horse_number,
+    classify_session_kind,
     horse_number_sort_key,
     is_plausible_four_furlongs_seconds,
+    is_sharp_closing_lap,
     is_valid_training_quality,
+    parse_horse_number_int,
     valid_training_quality_sql,
 )
 
 RaceCode = Annotated[str, Field(description="対象レースを識別する16桁のレースコード")]
 
 INTENSITY_SEMANTICS = (
-    "直前21日の品質有効セッション本数を最大40点、妥当な4F時計の強度（52秒以下=強、"
-    "54秒以下=標準）を加点し、0〜100に上限を設けた調教強度score"
+    "直前21日の品質有効本数、坂路（強<=52.5s / 標準<=54.5s）・コース（強<=51.5s / 標準<=53.5s）別の追い切り強度、"
+    "および終い1F11.8s以下または終い加速ラップを加点し0〜100へ上限設定した調教強度score"
 )
 _VALID_QUALITY = valid_training_quality_sql("s")
 
@@ -33,11 +36,16 @@ class TrainingIntensityItem(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    horse_number: str = Field(description="出走表上の馬番")
+    horse_number: int | None = Field(default=None, description="出走表上の馬番（1〜18）")
     horse_name: str = Field(description="馬名")
     intensity_score: float | None = Field(default=None, description="調教強度score。時計不足時はnull")
     intensity_label: str | None = Field(default=None, description="調教強度ラベル")
-    session_count: int = Field(description="直前21日の有効品質セッション数")
+    session_count: int = Field(description="直前21日の有効品質セッション総数")
+    breeze_count: int = Field(default=0, description="本追い切り（坂路<=58s/コース<=57s）本数")
+    light_count: int = Field(default=0, description="軽め調整（15-15・キャンター等）本数")
+    best_4f_seconds: float | None = Field(default=None, description="直前21日の最良4F時計（秒）")
+    best_last_1f_seconds: float | None = Field(default=None, description="直前21日の最速終い1F時計（秒）")
+    has_acceleration_lap: bool = Field(default=False, description="終い加速ラップの追い切りを含むか")
 
 
 class TrainingIntensityAnalysisOutput(BaseModel):
@@ -67,8 +75,6 @@ WITH target AS MATERIALIZED (
     WHERE c.race_id = :race_code
       AND c.horse_number IS NOT NULL
       AND c.horse_id IS NOT NULL
-
-
     ORDER BY c.race_id, c.horse_number, c.horse_id
 )
 SELECT
@@ -79,7 +85,9 @@ SELECT
     s.training_time,
     s.training_type,
     s.quality_status,
-    s.four_furlongs_seconds
+    s.four_furlongs_seconds,
+    s.lap_400_200_seconds,
+    s.lap_200_0_seconds
 FROM target_cards AS c
 CROSS JOIN target AS r
 LEFT JOIN LATERAL (
@@ -88,7 +96,9 @@ LEFT JOIN LATERAL (
         s.training_time,
         s.training_type,
         s.quality_status,
-        s.four_furlongs_seconds
+        s.four_furlongs_seconds,
+        s.lap_400_200_seconds,
+        s.lap_200_0_seconds
     FROM jv_mart.training_sessions AS s
     WHERE s.horse_id = c.horse_id
       AND s.training_date >= r.race_date - INTERVAL '21 days'
@@ -102,8 +112,8 @@ LIMIT :limit
 """
 
 
-def _score(rows: list[Mapping[str, object]]) -> tuple[float | None, str | None]:
-    """本数と妥当な4F時計の強度からscore/labelを返す。"""
+def _session_metrics(rows: list[Mapping[str, object]]) -> tuple[float | None, str | None, dict[str, object]]:
+    """本数、コース別追い切り強度、終い鋭さから集計値を返す。"""
 
     sessions = [
         row
@@ -111,30 +121,69 @@ def _score(rows: list[Mapping[str, object]]) -> tuple[float | None, str | None]:
         if row.get("training_date") is not None and is_valid_training_quality(row.get("quality_status"))
     ]
     if not sessions:
-        return None, None
+        return (
+            None,
+            None,
+            {
+                "breeze_count": 0,
+                "light_count": 0,
+                "best_4f_seconds": None,
+                "best_last_1f_seconds": None,
+                "has_acceleration_lap": False,
+            },
+        )
     strong = 0
     normal = 0
+    breeze_count = 0
+    light_count = 0
+    sharp_count = 0
+    f4_times: list[float] = []
+    f1_times: list[float] = []
     for session in sessions:
         value = session.get("four_furlongs_seconds")
         four_furlongs = float(value) if isinstance(value, (int, float)) else None
+        last_1f_raw = session.get("lap_200_0_seconds")
+        last_1f = float(last_1f_raw) if isinstance(last_1f_raw, (int, float)) else None
+        if last_1f is not None and 5.0 <= last_1f <= 25.0:
+            f1_times.append(last_1f)
         if not is_plausible_four_furlongs_seconds(four_furlongs):
             continue
         assert four_furlongs is not None
-        if four_furlongs <= 52.0:
+        f4_times.append(four_furlongs)
+        kind = classify_session_kind(session.get("training_type"), four_furlongs)
+        if kind == "breeze":
+            breeze_count += 1
+        elif kind == "light_conditioning":
+            light_count += 1
+
+        is_slope = "坂" in str(session.get("training_type") or "")
+        strong_cutoff = 52.5 if is_slope else 51.5
+        normal_cutoff = 54.5 if is_slope else 53.5
+        if four_furlongs <= strong_cutoff:
             strong += 1
-        elif four_furlongs <= 54.0:
+        elif four_furlongs <= normal_cutoff:
             normal += 1
+        if is_sharp_closing_lap(session) and kind == "breeze":
+            sharp_count += 1
+
     base_score = min(40.0, len(sessions) * 5.0)
-    score = min(100.0, base_score + (strong * 4.0 + normal * 2.0) * 5.0)
+    score = min(100.0, base_score + (strong * 4.0 + normal * 2.0) * 5.0 + min(15.0, sharp_count * 5.0))
     label = "高" if score >= 70.0 else "中" if score >= 40.0 else "低"
-    return score, label
+    meta: dict[str, object] = {
+        "breeze_count": breeze_count,
+        "light_count": light_count,
+        "best_4f_seconds": round(min(f4_times), 1) if f4_times else None,
+        "best_last_1f_seconds": round(min(f1_times), 1) if f1_times else None,
+        "has_acceleration_lap": sharp_count > 0,
+    }
+    return score, label, meta
 
 
 def build_training_intensity_analysis_tool(database: JvDataDatabase) -> Callable[..., object]:
     """共有read-only DBを注入したtraining_intensity_analysis関数を作る。"""
 
     async def training_intensity_analysis(race_code: RaceCode) -> TrainingIntensityAnalysisOutput:
-        """対象レースの直前21日について本数と有効4F時計の強度を返す。"""
+        """対象レースの直前21日について追い切り・軽め本数とコース別4F・終い鋭さ強度を返す。"""
 
         rows = await fetch_rows(database, _SQL, {"race_code": race_code, "limit": 2_000})
         grouped: defaultdict[str, list[dict[str, object]]] = defaultdict(list)
@@ -150,14 +199,25 @@ def build_training_intensity_analysis_tool(database: JvDataDatabase) -> Callable
         for row in sorted(cards.values(), key=lambda value: horse_number_sort_key(value.get("horse_number"))):
             horse_id = str(row.get("horse_id") or "")
             sessions = grouped[horse_id]
-            score, label = _score(sessions)
+            score, label, meta = _session_metrics(sessions)
             items.append(
                 TrainingIntensityItem(
-                    horse_number=display_horse_number(row.get("horse_number")),
-                    horse_name=str(row.get("horse_name") or ""),
+                    horse_number=parse_horse_number_int(row.get("horse_number")),
+                    horse_name=clean_whitespace(row.get("horse_name")) or "",
                     intensity_score=score,
                     intensity_label=label,
                     session_count=len(sessions),
+                    breeze_count=int(meta["breeze_count"]),
+                    light_count=int(meta["light_count"]),
+                    best_4f_seconds=(
+                        float(meta["best_4f_seconds"]) if isinstance(meta["best_4f_seconds"], (int, float)) else None
+                    ),
+                    best_last_1f_seconds=(
+                        float(meta["best_last_1f_seconds"])
+                        if isinstance(meta["best_last_1f_seconds"], (int, float))
+                        else None
+                    ),
+                    has_acceleration_lap=bool(meta["has_acceleration_lap"]),
                 )
             )
         items.sort(
