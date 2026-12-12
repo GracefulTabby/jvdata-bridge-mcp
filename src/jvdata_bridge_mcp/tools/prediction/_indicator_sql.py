@@ -92,18 +92,18 @@ WITH target AS MATERIALIZED (
     WHERE jockey_id IS NOT NULL
 ), jockey_ranked_entries AS MATERIALIZED (
     SELECT
-        target_jockey.jockey_id,
+        e.jockey_id,
         e.race_id,
         e.race_date,
         e.horse_id,
         ROW_NUMBER() OVER (
-            PARTITION BY target_jockey.jockey_id
+            PARTITION BY e.jockey_id
             ORDER BY e.race_date DESC, e.race_id DESC
         ) AS recency_rank
-    FROM target_jockeys AS target_jockey
-    JOIN jv_mart.entry_performances AS e ON e.jockey_id = target_jockey.jockey_id
-    WHERE e.race_date < target_jockey.historical_cutoff_date
-      AND e.race_date >= target_jockey.historical_cutoff_date - INTERVAL '730 days'
+    FROM jv_mart.entry_performances AS e
+    WHERE e.jockey_id = ANY(ARRAY(SELECT jockey_id FROM target_jockeys))
+      AND e.race_date < (SELECT historical_cutoff_date FROM target)
+      AND e.race_date >= (SELECT historical_cutoff_date - INTERVAL '730 days' FROM target)
 ), jockey_top_entries AS MATERIALIZED (
     SELECT jockey_id, race_id, race_date, horse_id, recency_rank
     FROM jockey_ranked_entries
@@ -114,18 +114,18 @@ WITH target AS MATERIALIZED (
     WHERE trainer_id IS NOT NULL
 ), trainer_ranked_entries AS MATERIALIZED (
     SELECT
-        target_trainer.trainer_id,
+        e.trainer_id,
         e.race_id,
         e.race_date,
         e.horse_id,
         ROW_NUMBER() OVER (
-            PARTITION BY target_trainer.trainer_id
+            PARTITION BY e.trainer_id
             ORDER BY e.race_date DESC, e.race_id DESC
         ) AS recency_rank
-    FROM target_trainers AS target_trainer
-    JOIN jv_mart.entry_performances AS e ON e.trainer_id = target_trainer.trainer_id
-    WHERE e.race_date < target_trainer.historical_cutoff_date
-      AND e.race_date >= target_trainer.historical_cutoff_date - INTERVAL '1095 days'
+    FROM jv_mart.entry_performances AS e
+    WHERE e.trainer_id = ANY(ARRAY(SELECT trainer_id FROM target_trainers))
+      AND e.race_date < (SELECT historical_cutoff_date FROM target)
+      AND e.race_date >= (SELECT historical_cutoff_date - INTERVAL '1095 days' FROM target)
 ), trainer_top_entries AS MATERIALIZED (
     SELECT trainer_id, race_id, race_date, horse_id, recency_rank
     FROM trainer_ranked_entries

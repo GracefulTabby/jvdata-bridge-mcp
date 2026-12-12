@@ -25,7 +25,7 @@ def test_position_query_uses_only_previous_day_runs_and_no_target_market() -> No
     assert "final_win_popularity" not in _SQL
     assert "ANY(ARRAY(SELECT DISTINCT history_race_id FROM horse_history" in _SQL
     assert "rr.race_id = c.race_id" not in _SQL
-    assert "e.race_date < t.race_date" in _JOCKEY_SQL
+    assert "e.race_date < (SELECT MIN(race_date) FROM target_jockeys)" in _JOCKEY_SQL
     assert "rr.race_id = e.race_id" in _JOCKEY_SQL
     assert "rr.horse_id = e.horse_id" in _JOCKEY_SQL
     assert "final_win_odds" not in _JOCKEY_SQL

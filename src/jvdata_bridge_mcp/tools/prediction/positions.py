@@ -200,8 +200,8 @@ WITH target_jockeys AS MATERIALIZED (
             PARTITION BY e.jockey_id ORDER BY e.race_date DESC, e.race_id DESC
         ) AS entry_rn
     FROM jv_mart.race_cards AS e
-    JOIN target_jockeys AS t ON t.jockey_id = e.jockey_id
-    WHERE e.race_date < t.race_date
+    WHERE e.jockey_id = ANY(ARRAY(SELECT jockey_id FROM target_jockeys))
+      AND e.race_date < (SELECT MIN(race_date) FROM target_jockeys)
       AND LEFT(COALESCE(e.track_code, ''), 1) IN ('1', '2')
 ), short_entries AS MATERIALIZED (
     SELECT * FROM ranked_entries

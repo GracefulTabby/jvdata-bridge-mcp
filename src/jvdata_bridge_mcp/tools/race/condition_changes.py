@@ -461,8 +461,7 @@ WITH race_context AS MATERIALIZED (
       AND c.horse_number IS NOT NULL
 
     ORDER BY c.race_id, c.horse_number, c.horse_id
-), ranked_history AS (
-    -- 馬ごとに別々のLATERAL検索をせず、対象馬の履歴を一度に順位付けする。
+), eligible_runs AS MATERIALIZED (
     SELECT
         t.horse_number AS target_horse_number,
         t.horse_id AS target_horse_id,
@@ -473,7 +472,10 @@ WITH race_context AS MATERIALIZED (
         h.track_name,
         h.distance_meters,
         h.finish_position,
-        h.is_complete_result,h.is_final_result,h.result_status_code,
+        h.is_finisher,
+        h.is_complete_result,
+        h.is_final_result,
+        h.result_status_code,
         h.final_win_odds,
         h.final_win_popularity,
         h.elapsed_seconds,
@@ -495,6 +497,26 @@ WITH race_context AS MATERIALIZED (
      AND h.is_complete_result IS TRUE
      AND (h.is_final_result IS TRUE OR h.result_status_code='provisional_complete')
      AND h.is_starter IS TRUE
+    WHERE h.horse_id = ANY(ARRAY(SELECT horse_id FROM target_cards))
+), top_history AS MATERIALIZED (
+    SELECT * FROM eligible_runs WHERE run_index <= :recent_runs
+), past_races AS MATERIALIZED (
+    SELECT pr.*
+    FROM jv_data.races AS pr
+    WHERE pr.race_id = ANY(ARRAY(SELECT DISTINCT race_id FROM top_history))
+), past_cards AS MATERIALIZED (
+    SELECT DISTINCT ON (c2.race_id, c2.horse_id)
+        c2.race_id,
+        c2.horse_id,
+        c2.horse_age,
+        c2.jockey_name,
+        c2.trainer_name,
+        c2.assigned_weight_kg,
+        c2.body_weight_kg,
+        c2.body_weight_change_kg
+    FROM jv_mart.race_cards AS c2
+    WHERE c2.race_id = ANY(ARRAY(SELECT DISTINCT race_id FROM top_history))
+    ORDER BY c2.race_id, c2.horse_id, c2.horse_number
 ), history_details AS MATERIALIZED (
     SELECT
         h.*,
@@ -506,23 +528,12 @@ WITH race_context AS MATERIALIZED (
         previous_card.assigned_weight_kg AS previous_assigned_weight,
         previous_card.body_weight_kg AS previous_body_weight,
         previous_card.body_weight_change_kg AS previous_body_weight_change
-    FROM ranked_history AS h
-    LEFT JOIN jv_data.races AS pr ON pr.race_id = h.race_id
-    LEFT JOIN LATERAL (
-        SELECT
-            c2.horse_age, c2.jockey_name,
-            c2.trainer_name,
-            c2.assigned_weight_kg,
-            c2.body_weight_kg,
-            c2.body_weight_change_kg
-        FROM jv_mart.race_cards AS c2
-        WHERE c2.race_id = h.race_id
-          AND c2.horse_id = h.target_horse_id
-        ORDER BY c2.horse_number
-        LIMIT 1
-    ) AS previous_card ON TRUE
+    FROM top_history AS h
+    LEFT JOIN past_races AS pr ON pr.race_id = h.race_id
+    LEFT JOIN past_cards AS previous_card
+      ON previous_card.race_id = h.race_id
+     AND previous_card.horse_id = h.target_horse_id
     {class_join_sql("pr", "history_class", "previous_card.horse_age")}
-    WHERE h.run_index <= :recent_runs
 ), history_summary AS (
     SELECT
         h.target_horse_number,
@@ -648,9 +659,9 @@ LEFT JOIN LATERAL (
                 WHEN rc.track_name LIKE '%ダート%' THEN 'dirt' END),
         'earliest_stored_race_date', MIN(ch.race_date), 'last_stored_race_date', MAX(ch.race_date)
     ) AS facts
-    FROM jv_mart.horse_runs ch WHERE ch.horse_id = t.horse_id
-      AND {before_target_race_sql("ch", "rc.race_date")} AND substring(ch.race_id FROM 9 FOR 2) BETWEEN '01' AND '10'
-      AND (ch.is_final_result IS TRUE OR ch.result_status_code='provisional_complete') AND ch.is_complete_result IS TRUE AND ch.is_starter IS TRUE
+    FROM eligible_runs ch WHERE ch.target_horse_id = t.horse_id
+      AND ch.race_id <> :race_code
+      AND substring(ch.race_id FROM 9 FOR 2) BETWEEN '01' AND '10'
 ) career ON TRUE
 ORDER BY t.horse_number
 LIMIT :limit

@@ -25,6 +25,7 @@ JsonRow: TypeAlias = dict[str, object]
 class ForecastReadSession:
     cache: dict[str, asyncio.Task[list[JsonRow]]] = field(default_factory=dict)
     query_count: int = 0
+    semaphore: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(4))
 
 
 _FORECAST_SESSION: ContextVar[ForecastReadSession | None] = ContextVar("jv_forecast_session", default=None)
@@ -72,7 +73,7 @@ async def fetch_rows(
     parameters: Mapping[str, object] | None = None,
     *,
     statement_timeout_seconds: int | None = None,
-    disable_jit: bool = False,
+    disable_jit: bool = True,
 ) -> list[JsonRow]:
     """ツールが所有するSELECTを実行し、変換済みの行を返す。"""
 
@@ -82,15 +83,18 @@ async def fetch_rows(
         key = json.dumps([statement_sql, payload, statement_timeout_seconds], sort_keys=True, default=str)
         if key not in session.cache:
             session.query_count += 1
-            session.cache[key] = asyncio.create_task(
-                _fetch_db_rows(
-                    database,
-                    statement_sql,
-                    payload,
-                    statement_timeout_seconds=statement_timeout_seconds,
-                    disable_jit=True,
-                )
-            )
+
+            async def _run_bounded() -> list[JsonRow]:
+                async with session.semaphore:
+                    return await _fetch_db_rows(
+                        database,
+                        statement_sql,
+                        payload,
+                        statement_timeout_seconds=statement_timeout_seconds,
+                        disable_jit=True,
+                    )
+
+            session.cache[key] = asyncio.create_task(_run_bounded())
         return copy.deepcopy(await session.cache[key])
     return await _fetch_db_rows(
         database, statement_sql, payload, statement_timeout_seconds=statement_timeout_seconds, disable_jit=disable_jit

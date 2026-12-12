@@ -713,7 +713,7 @@
 
 **注意事項**: recent_runsは既定5。condition_runsは既定0で、指定すると直近の外にある同材質/距離/コース履歴も探す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/recent_form.py:236](../src/jvdata_bridge_mcp/tools/race/recent_form.py#L236)
+**実装**: [src/jvdata_bridge_mcp/tools/race/recent_form.py:237](../src/jvdata_bridge_mcp/tools/race/recent_form.py#L237)
 
 **入力**
 
@@ -823,7 +823,7 @@
 
 **注意事項**: 相手の実績も対象レース前かつ現在までの完了実績で集計する。クラス順序値を能力点と解釈しない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/opponent_class.py:296](../src/jvdata_bridge_mcp/tools/race/opponent_class.py#L296)
+**実装**: [src/jvdata_bridge_mcp/tools/race/opponent_class.py:297](../src/jvdata_bridge_mcp/tools/race/opponent_class.py#L297)
 
 **入力**
 
@@ -921,7 +921,7 @@
 
 **注意事項**: recent_runsは説明に返す近走数。全経歴の集計は別に行う。間隔は最後に収録されたJRA出走からの日数。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/condition_changes.py:816](../src/jvdata_bridge_mcp/tools/race/condition_changes.py#L816)
+**実装**: [src/jvdata_bridge_mcp/tools/race/condition_changes.py:827](../src/jvdata_bridge_mcp/tools/race/condition_changes.py#L827)
 
 **入力**
 
@@ -2114,7 +2114,7 @@
 
 **注意事項**: 馬は直近最大15走、騎手は対象前365日以内の最大80騎乗を参照し、確認済みの発走前JC騎手変更を反映する。特定ペースでの好走確率や確定した恩恵を示すモデルではない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/pace/beneficiaries.py:389](../src/jvdata_bridge_mcp/tools/pace/beneficiaries.py#L389)
+**実装**: [src/jvdata_bridge_mcp/tools/pace/beneficiaries.py:392](../src/jvdata_bridge_mcp/tools/pace/beneficiaries.py#L392)
 
 **入力**
 
@@ -2185,7 +2185,7 @@
 
 **注意事項**: 対象前365日以内の最大reference_races（既定80）騎乗を集計し、確認済みの発走前JC騎手変更を反映する。実際に発表された対象レースの作戦は取得していない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/pace/jockey_tactics.py:144](../src/jvdata_bridge_mcp/tools/pace/jockey_tactics.py#L144)
+**実装**: [src/jvdata_bridge_mcp/tools/pace/jockey_tactics.py:143](../src/jvdata_bridge_mcp/tools/pace/jockey_tactics.py#L143)
 
 **入力**
 

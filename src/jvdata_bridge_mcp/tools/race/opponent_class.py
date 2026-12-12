@@ -115,6 +115,7 @@ WITH target AS MATERIALIZED (
      AND (h.is_final_result IS TRUE OR h.result_status_code='provisional_complete')
      AND h.is_complete_result IS TRUE
      AND h.is_starter IS TRUE
+    WHERE h.horse_id = ANY(ARRAY(SELECT horse_id FROM target_cards))
 ), top_runs AS MATERIALIZED (
     SELECT * FROM raw_ranked WHERE run_number <= :recent_runs
 ), past_races AS MATERIALIZED (

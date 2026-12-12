@@ -117,6 +117,7 @@ WITH target AS (
       AND {before_target_race_sql("h", "t.race_date")}
       AND (h.is_final_result IS TRUE OR h.result_status_code='provisional_complete') AND h.is_complete_result IS TRUE AND h.is_starter IS TRUE
       AND h.venue_code BETWEEN '01' AND '10'
+    WHERE h.horse_id = ANY(ARRAY(SELECT horse_id FROM target_cards))
 ), ranked_history AS (
     SELECT h.*,
         ROW_NUMBER() OVER (PARTITION BY horse_id ORDER BY race_date DESC, race_id DESC) AS run_number,

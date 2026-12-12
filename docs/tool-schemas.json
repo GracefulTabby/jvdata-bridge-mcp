@@ -3631,7 +3631,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "recent_runsは既定5。condition_runsは既定0で、指定すると直近の外にある同材質/距離/コース履歴も探す。",
       "source_file": "src/jvdata_bridge_mcp/tools/race/recent_form.py",
-      "source_line": 236,
+      "source_line": 237,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -4491,7 +4491,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "相手の実績も対象レース前かつ現在までの完了実績で集計する。クラス順序値を能力点と解釈しない。",
       "source_file": "src/jvdata_bridge_mcp/tools/race/opponent_class.py",
-      "source_line": 296,
+      "source_line": 297,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -5026,7 +5026,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "recent_runsは説明に返す近走数。全経歴の集計は別に行う。間隔は最後に収録されたJRA出走からの日数。",
       "source_file": "src/jvdata_bridge_mcp/tools/race/condition_changes.py",
-      "source_line": 816,
+      "source_line": 827,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -11812,7 +11812,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "馬は直近最大15走、騎手は対象前365日以内の最大80騎乗を参照し、確認済みの発走前JC騎手変更を反映する。特定ペースでの好走確率や確定した恩恵を示すモデルではない。",
       "source_file": "src/jvdata_bridge_mcp/tools/pace/beneficiaries.py",
-      "source_line": 389,
+      "source_line": 392,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -12104,7 +12104,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "対象前365日以内の最大reference_races（既定80）騎乗を集計し、確認済みの発走前JC騎手変更を反映する。実際に発表された対象レースの作戦は取得していない。",
       "source_file": "src/jvdata_bridge_mcp/tools/pace/jockey_tactics.py",
-      "source_line": 144,
+      "source_line": 143,
       "inputSchema": {
         "properties": {
           "race_code": {

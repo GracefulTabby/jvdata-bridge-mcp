@@ -143,6 +143,13 @@ WITH race_context AS MATERIALIZED (
     WHERE c.race_id = :race_code
       AND c.horse_number IS NOT NULL
     ORDER BY c.race_id, c.horse_number, c.horse_id
+), eligible_horse_runs AS MATERIALIZED (
+    SELECT h.*
+    FROM jv_mart.horse_runs AS h
+    WHERE h.horse_id = ANY(ARRAY(SELECT horse_id FROM target))
+      AND {before_target_race_sql("h", "(SELECT race_date FROM race_context)")}
+      AND (h.is_final_result IS TRUE OR h.result_status_code='provisional_complete')
+      AND h.is_complete_result IS TRUE AND h.is_starter IS TRUE
 ), target_jockeys AS MATERIALIZED (
     SELECT jockey_id, MIN(race_date) AS target_date
     FROM target
@@ -167,19 +174,18 @@ WITH race_context AS MATERIALIZED (
             PARTITION BY e.jockey_id
             ORDER BY e.race_date DESC, e.race_id DESC
         ) AS history_rank
-    FROM target_jockeys AS tj
-    JOIN jv_mart.race_cards AS e
-      ON e.jockey_id = tj.jockey_id
-     AND e.race_date >= tj.target_date - INTERVAL '365 days'
-     AND {before_target_race_sql("e", "tj.target_date")}
+    FROM jv_mart.race_cards AS e
     JOIN jv_mart.race_results AS rr
       ON rr.race_date = e.race_date
      AND rr.race_id = e.race_id
      AND rr.horse_number = e.horse_number
      AND rr.horse_id = e.horse_id
-     AND rr.race_date >= tj.target_date - INTERVAL '365 days'
-     AND rr.race_date <= tj.target_date
-    WHERE (rr.is_final_result IS TRUE OR rr.result_status_code='provisional_complete')
+    WHERE e.jockey_id = ANY(ARRAY(SELECT jockey_id FROM target_jockeys))
+      AND e.race_date >= (SELECT race_date - INTERVAL '365 days' FROM race_context)
+      AND {before_target_race_sql("e", "(SELECT race_date FROM race_context)")}
+      AND rr.race_date >= (SELECT race_date - INTERVAL '365 days' FROM race_context)
+      AND rr.race_date <= (SELECT race_date FROM race_context)
+      AND (rr.is_final_result IS TRUE OR rr.result_status_code='provisional_complete')
       AND rr.is_complete_result IS TRUE AND rr.is_starter IS TRUE
 ), jockey_stats AS (
     SELECT
@@ -311,11 +317,8 @@ LEFT JOIN LATERAL (
         SELECT
             h.*,
             ROW_NUMBER() OVER (ORDER BY h.race_date DESC, h.race_id DESC) AS history_rank
-        FROM jv_mart.horse_runs AS h
+        FROM eligible_horse_runs AS h
         WHERE h.horse_id = t.horse_id
-          AND {before_target_race_sql("h", "t.race_date")}
-          AND (h.is_final_result IS TRUE OR h.result_status_code='provisional_complete')
-          AND h.is_complete_result IS TRUE AND h.is_starter IS TRUE
     ) AS h
     WHERE h.history_rank <= 15
 ) AS history ON TRUE
