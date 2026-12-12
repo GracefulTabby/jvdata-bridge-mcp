@@ -1,17 +1,21 @@
-"""血統と距離適性の傾向を直接SQLで集計するMCPツール。"""
+"""血統（父・母・母父）と距離適性の傾向を直接SQLで集計するMCPツール。"""
 
 from __future__ import annotations
 
 import json
-from typing import Annotated, Callable
+from typing import Annotated, Callable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._race_boundary import before_target_race_sql
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import clean_whitespace
 
 RaceCode = Annotated[str, Field(description="対象レースを識別する16桁のレースコード")]
+GroundFilter = Annotated[
+    Literal["", "良", "稍重", "重", "不良"], Field(description="馬場状態フィルター。空文字は全馬場")
+]
 
 
 class BloodlineDistanceBiasItem(BaseModel):
@@ -38,6 +42,9 @@ class BloodlineDistanceBiasItem(BaseModel):
     raw_win_rate: float | None = None
     shrunk_win_rate: float | None = None
     reference_win_rate: float | None = None
+    raw_top3_rate: float | None = Field(default=None, description="複勝率（0〜1）")
+    shrunk_top3_rate: float | None = Field(default=None, description="縮小推定複勝率（0〜1）")
+    reference_top3_rate: float | None = Field(default=None, description="基準複勝率（0〜1）")
     reference_scope: str = "same_surface_distance_range; all_ages_all_ground; stored_JRA"
     shrinkage_prior_starts: int = 20
     uncertainty: str = "descriptive_family_statistics; not_individual_ability; stored_jra_only"
@@ -67,11 +74,14 @@ _PARENT_SQL = """
 SELECT horse_id,pedigree_three_generations FROM jv_data.horses WHERE horse_id = ANY(:horse_ids)
 """
 _RELATIVE_SQL = """
-SELECT horse_id, pedigree_three_generations -> 0 ->> 'f018_a' AS sire_id,
-    pedigree_three_generations -> 1 ->> 'f018_a' AS dam_id
+SELECT horse_id,
+    pedigree_three_generations -> 0 ->> 'f018_a' AS sire_id,
+    pedigree_three_generations -> 1 ->> 'f018_a' AS dam_id,
+    pedigree_three_generations -> 4 ->> 'f018_a' AS bms_id
 FROM jv_data.horses
 WHERE pedigree_three_generations -> 0 ->> 'f018_a' = ANY(:ancestor_ids)
    OR pedigree_three_generations -> 1 ->> 'f018_a' = ANY(:ancestor_ids)
+   OR pedigree_three_generations -> 4 ->> 'f018_a' = ANY(:ancestor_ids)
 """
 _SQL = f"""
 WITH links AS MATERIALIZED (
@@ -104,7 +114,10 @@ SELECT l.family_key, COUNT(*) AS starts,COUNT(DISTINCT h.horse_id) AS sample_hor
 FROM links l JOIN eligible h ON h.horse_id = l.horse_id GROUP BY l.family_key
 """
 _BASELINE_SQL = f"""
-SELECT COUNT(*)::float / NULLIF(SUM(starters),0) AS rate FROM jv_data.races baseline_race
+SELECT
+    COUNT(*)::float / NULLIF(SUM(starters),0) AS rate,
+    SUM(LEAST(3, starters))::float / NULLIF(SUM(starters),0) AS top3_rate
+FROM jv_data.races baseline_race
 WHERE {before_target_race_sql("baseline_race", "CAST(:target_date AS date)")} AND is_complete_result IS TRUE AND starters > 0
   AND venue_code BETWEEN '01' AND '10'
   AND distance_meters BETWEEN :distance_min AND :distance_max
@@ -119,15 +132,15 @@ def build_bloodline_distance_bias_tool(database: JvDataDatabase) -> Callable[...
         race_code: RaceCode,
         distance_tolerance: int = 200,
         horse_age: int | None = None,
-        ground: str = "",
+        ground: GroundFilter = "",
         first_stored_run_only: bool = False,
     ) -> BloodlineDistanceBiasOutput:
         """対象レースの血統と距離適性の傾向を分析する。
 
-        父産駒または同母馬の実出走を集計し、対象馬自身を除く。
+        父産駒・母父産駒（BMS）・同母馬の実出走を集計し、対象馬自身を除く。
         同走路・指定距離範囲、年齢・馬場・保存履歴の初走に絞れる。
         first_stored_run_onlyは生涯初出走や新馬戦の保証ではない。
-        縮小率は同走路距離の基準勝率へ20走分縮小した記述値で、個体の能力や勝率ではない。
+        縮小率は同走路距離の基準率へ20走分縮小した記述値で、個体の能力や勝率ではない。
 
         Args:
             race_code: 対象レースのレースコード。
@@ -146,9 +159,14 @@ def build_bloodline_distance_bias_tool(database: JvDataDatabase) -> Callable[...
         )
         pedigrees = {str(p["horse_id"]): p["pedigree_three_generations"] for p in parents}
         families: dict[str, dict[str, object]] = {}
+        role_slots = (
+            (0, "sire", "sire_offspring"),
+            (1, "dam", "maternal_siblings"),
+            (4, "bms", "bms_offspring"),
+        )
         for c in cards:
             pedigree = pedigrees.get(str(c["horse_id"])) or []
-            for index, relation in enumerate(("sire", "dam")):
+            for index, relation, scope in role_slots:
                 if len(pedigree) <= index:
                     continue
                 ancestor = pedigree[index]
@@ -159,10 +177,11 @@ def build_bloodline_distance_bias_tool(database: JvDataDatabase) -> Callable[...
                 families[family_key] = dict(
                     horse_number=c["horse_number"],
                     horse_id=c["horse_id"],
-                    horse_name=c["horse_name"],
-                    ancestor_name=str(ancestor.get("f018_b") or "").strip(),
+                    horse_name=clean_whitespace(c["horse_name"]),
+                    ancestor_name=clean_whitespace(ancestor.get("f018_b"))
+                    or str(ancestor.get("f018_b") or "").strip(),
                     ancestor_breeding_id=ancestor_id,
-                    family_scope="sire_offspring" if relation == "sire" else "maternal_siblings",
+                    family_scope=scope,
                     distance_meters=c["distance_meters"],
                     distance_min=int(c["distance_meters"]) - distance_tolerance,
                     distance_max=int(c["distance_meters"]) + distance_tolerance,
@@ -184,8 +203,13 @@ def build_bloodline_distance_bias_tool(database: JvDataDatabase) -> Callable[...
             disable_jit=True,
         )
         links = []
+        scope_to_key = {
+            "sire_offspring": "sire_id",
+            "maternal_siblings": "dam_id",
+            "bms_offspring": "bms_id",
+        }
         for key, family in families.items():
-            parent_key = "sire_id" if family["family_scope"] == "sire_offspring" else "dam_id"
+            parent_key = scope_to_key[str(family["family_scope"])]
             for relative in relatives:
                 if (
                     relative.get(parent_key) == family["ancestor_breeding_id"]
@@ -211,12 +235,23 @@ def build_bloodline_distance_bias_tool(database: JvDataDatabase) -> Callable[...
             families[key].update(row)
         baseline = await fetch_rows(database, _BASELINE_SQL, parameters, disable_jit=True)
         reference = baseline[0].get("rate") if baseline else None
+        raw_ref_top3 = baseline[0].get("top3_rate") if baseline else None
+        reference_top3 = (
+            float(raw_ref_top3)
+            if raw_ref_top3 is not None
+            else (min(1.0, 3.0 * float(reference)) if reference is not None else None)
+        )
         for family in families.values():
-            n, wins = int(family["starts"]), int(family["wins"])
+            n, wins, top3 = int(family["starts"]), int(family["wins"]), int(family["top3_finishes"])
             family["reference_win_rate"] = reference
+            family["reference_top3_rate"] = reference_top3
             family["raw_win_rate"] = wins / n if n else None
             family["shrunk_win_rate"] = (
                 (wins + 20 * float(reference)) / (n + 20) if n and reference is not None else None
+            )
+            family["raw_top3_rate"] = round(top3 / n, 4) if n else None
+            family["shrunk_top3_rate"] = (
+                round((top3 + 20 * float(reference_top3)) / (n + 20), 4) if n and reference_top3 is not None else None
             )
         return BloodlineDistanceBiasOutput(biases=list(families.values()))
 
