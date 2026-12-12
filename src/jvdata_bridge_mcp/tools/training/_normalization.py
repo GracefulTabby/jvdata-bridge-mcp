@@ -1,4 +1,4 @@
-"""調教分析で共有する品質・時計境界と自己内スコア計算。"""
+"""調教分析で共有する品質・時計境界・追い切り判定・自己内スコア計算。"""
 
 from __future__ import annotations
 
@@ -37,16 +37,6 @@ def is_valid_training_quality(value: object) -> bool:
     return str(value or "").strip().lower() in VALID_QUALITY_STATUSES
 
 
-def display_horse_number(value: object) -> str:
-    """公開調教payloadの馬番を2桁文字列へ整える。"""
-
-    try:
-        number = int(str(value).strip())
-    except (TypeError, ValueError):
-        return str(value or "")
-    return f"{number:02d}" if 1 <= number <= 18 else str(number)
-
-
 def display_training_center(value: object) -> str | None:
     """調教拠点コードを公開名へ正規化する。未知値はコードを保持する。"""
 
@@ -56,6 +46,18 @@ def display_training_center(value: object) -> str | None:
     if not text:
         return None
     return TRAINING_CENTER_NAMES.get(text.lower(), text)
+
+
+def parse_horse_number_int(value: object) -> int | None:
+    """馬番を1〜18の整数へ変換する。変換不能ならNone。"""
+
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = int(str(value).strip())
+    except ValueError:
+        return None
+    return number if 1 <= number <= 18 else None
 
 
 def horse_number_sort_key(value: object) -> tuple[int, str]:
@@ -80,12 +82,60 @@ def _row_float(row: Mapping[str, object], key: str) -> float | None:
         return None
 
 
-def relative_training_scores(rows: Sequence[Mapping[str, object]]) -> tuple[float | None, float | None, int]:
-    """直前期間の同種4F時計からcondition/trendを自己内相対で返す。
+def is_plausible_four_furlongs_seconds(value: float | None) -> bool:
+    """分析に使える4ハロン時計かを判定する。"""
 
-    ``rows`` は新しい順に渡す。品質不良、または4F時計の物理境界外の行は
-    比較から除外する。比較できる行がない場合に一律の低評価を返さず、
-    ``(None, None, 0)`` としてサンプル不足を呼び出し側に伝える。
+    return value is not None and FOUR_FURLONGS_MIN_SECONDS <= value <= FOUR_FURLONGS_MAX_SECONDS
+
+
+def breeze_threshold_seconds(training_type: object) -> float:
+    """調教種別に応じた本追い切り(4F時計)の閾値秒を返す。"""
+
+    return 58.0 if "坂" in str(training_type or "") else 57.0
+
+
+def classify_session_kind(training_type: object, four_furlongs: float | None) -> str:
+    """4F時計から追い切り(breeze)と軽め調整(light_conditioning)を区別する。"""
+
+    if not is_plausible_four_furlongs_seconds(four_furlongs):
+        return "unknown"
+    assert four_furlongs is not None
+    return "breeze" if four_furlongs <= breeze_threshold_seconds(training_type) else "light_conditioning"
+
+
+def lap_acceleration_profile(lap_400_200: float | None, lap_200_0: float | None) -> tuple[float | None, str | None]:
+    """終い2F→1Fの加速差（正=加速）と脚色プロファイル区分を返す。"""
+
+    if lap_400_200 is None or lap_200_0 is None:
+        return None, None
+    if not (5.0 <= lap_400_200 <= 25.0 and 5.0 <= lap_200_0 <= 25.0):
+        return None, None
+    delta = round(lap_400_200 - lap_200_0, 2)
+    if delta >= 0.1:
+        profile = "accelerating"
+    elif delta >= -0.2:
+        profile = "even"
+    else:
+        profile = "decelerating"
+    return delta, profile
+
+
+def is_sharp_closing_lap(row: Mapping[str, object]) -> bool:
+    """終い1F 11.8秒以下または終い加速ラップを鋭さ加点対象と判定する。"""
+
+    last_1f = _row_float(row, "lap_200_0_seconds")
+    prev_1f = _row_float(row, "lap_400_200_seconds")
+    if last_1f is not None and 5.0 <= last_1f <= 11.8:
+        return True
+    _, profile = lap_acceleration_profile(prev_1f, last_1f)
+    return profile == "accelerating"
+
+
+def relative_training_scores(rows: Sequence[Mapping[str, object]]) -> tuple[float | None, float | None, int]:
+    """直前期間の追い切り（不在時は全有効セッション）の同種4F時計から自己内scoreを返す。
+
+    ``rows`` は新しい順に渡す。追い切り本数がある場合は最良追い切りを基準とし、
+    週末の軽め調整で誤って低評価にならないようにする。品質不良・境界外時計は除外する。
     """
 
     valid_rows: list[Mapping[str, object]] = [
@@ -97,23 +147,42 @@ def relative_training_scores(rows: Sequence[Mapping[str, object]]) -> tuple[floa
     if not valid_rows:
         return None, None, 0
 
-    latest_type = str(valid_rows[0].get("training_type") or "unknown")
-    latest = valid_rows[0]
-    comparable = [
+    breeze_rows = [
         row
         for row in valid_rows
-        if str(row.get("training_type") or "unknown") == latest_type
-        and row.get("training_center_code") == latest.get("training_center_code")
-        and row.get("course_code") == latest.get("course_code")
+        if classify_session_kind(row.get("training_type"), _row_float(row, "four_furlongs_seconds")) == "breeze"
     ]
+    anchor = (
+        min(breeze_rows, key=lambda row: _row_float(row, "four_furlongs_seconds") or float("inf"))
+        if breeze_rows
+        else valid_rows[0]
+    )
+    anchor_type = str(anchor.get("training_type") or "unknown")
+    comparable_all = [
+        row
+        for row in valid_rows
+        if str(row.get("training_type") or "unknown") == anchor_type
+        and row.get("training_center_code") == anchor.get("training_center_code")
+        and row.get("course_code") == anchor.get("course_code")
+    ]
+    comparable_breezes = [
+        row
+        for row in comparable_all
+        if classify_session_kind(row.get("training_type"), _row_float(row, "four_furlongs_seconds")) == "breeze"
+    ]
+    comparable = comparable_breezes if len(comparable_breezes) >= 2 else comparable_all
     values = [value for row in comparable for value in [_row_float(row, "four_furlongs_seconds")] if value is not None]
     if not values:
         return None, None, 0
 
+    anchor_time = _row_float(anchor, "four_furlongs_seconds")
+    assert anchor_time is not None
     average = mean(values)
     deviation = pstdev(values)
-    latest = values[0]
-    condition = 5.0 if deviation == 0 else _clamp_score(5.0 + ((average - latest) / deviation) * 2.0)
+    condition = 5.0 if deviation == 0 else _clamp_score(5.0 + ((average - anchor_time) / deviation) * 2.0)
+    if is_sharp_closing_lap(anchor):
+        condition = _clamp_score(condition + 0.5)
+
     recent_values = values[:2]
     older_values = values[2:]
     if deviation == 0 or not older_values:
@@ -122,13 +191,7 @@ def relative_training_scores(rows: Sequence[Mapping[str, object]]) -> tuple[floa
         recent_average = mean(recent_values)
         older_average = mean(older_values)
         trend = _clamp_score(5.0 + ((older_average - recent_average) / deviation) * 2.0)
-    return round(condition, 1), round(trend, 1), len(values)
-
-
-def is_plausible_four_furlongs_seconds(value: float | None) -> bool:
-    """分析に使える4ハロン時計かを判定する。"""
-
-    return value is not None and FOUR_FURLONGS_MIN_SECONDS <= value <= FOUR_FURLONGS_MAX_SECONDS
+    return round(condition, 1), round(trend, 1), len(comparable_all)
 
 
 def _clamp_score(value: float) -> float:

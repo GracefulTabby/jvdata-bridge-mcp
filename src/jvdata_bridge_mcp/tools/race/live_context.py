@@ -12,6 +12,7 @@ from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._race_boundary import RaceBoundary, resolve_race_boundary
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
 from jvdata_bridge_mcp.tools._source_timing import source_timing
+from jvdata_bridge_mcp.tools._text import clean_person_name, clean_whitespace
 from jvdata_bridge_mcp.tools.pace.course_profile import CourseProfileOptions
 from jvdata_bridge_mcp.tools.prediction.status import PredictionModelStatusOutput, load_prediction_model_status
 from jvdata_bridge_mcp.tools.race._entry_changes import (
@@ -153,13 +154,14 @@ def _summarize(rows: list[dict[str, object]], *, analysis_at: str | None = None)
             key,
             {
                 "jockey_id": key,
-                "jockey_name": row.get("jockey_name"),
+                "jockey_name": clean_person_name(row.get("jockey_name")),
                 "runs": [],
                 "earlier_recorded_entries": row.get("earlier_recorded_entries"),
             },
         )
         if row.get("race_id"):
             run = {k: v for k, v in row.items() if k not in {"jockey_id", "jockey_name"}}
+            run["horse_name"] = clean_whitespace(run.get("horse_name"))
             run["fact_id"] = f"jra-run:{row['race_id']}:{row['horse_id']}"
             if analysis_at:
                 run["source_timing"] = source_timing(analysis_at).model_dump()
@@ -213,6 +215,10 @@ def build_race_forecast_context_tool(database: JvDataDatabase) -> Callable[..., 
         observations: list[Observation] | None = None,
         condition_history_limit: Annotated[int, Field(ge=0, le=20)] = 3,
         course_profile_options: CourseProfileOptions | None = None,
+        detail_level: Annotated[
+            Literal["compact", "full"],
+            Field(description="compactはnull・内部ハッシュ・冗長メタを省き軽量化、fullは全項目を返す"),
+        ] = "compact",
     ) -> LiveForecastContextOutput:
         """未発走レースの予想材料を、対象レースと現在時刻から自動で取得する。
 
@@ -237,6 +243,7 @@ def build_race_forecast_context_tool(database: JvDataDatabase) -> Callable[..., 
                 observations=observations,
                 condition_history_limit=condition_history_limit,
                 course_profile_options=course_profile_options,
+                detail_level=detail_level,
             ),
             fetch_rows(
                 database,

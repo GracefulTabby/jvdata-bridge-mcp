@@ -14,7 +14,10 @@ from jvdata_bridge_mcp.tools.prediction._indicator_sql import (
     INDICATOR_MODEL_VERSION,
     indicator_feature_ctes,
 )
-from jvdata_bridge_mcp.tools.prediction._speed_read_model import ensure_speed_quality_available
+from jvdata_bridge_mcp.tools.prediction._speed_read_model import (
+    ensure_speed_quality_available,
+    get_speed_quality_status,
+)
 
 RaceCode = Annotated[str, Field(description="対象レースを識別する16桁のレースコード")]
 
@@ -102,6 +105,10 @@ def build_get_horse_feature_matrix_tool(database: JvDataDatabase) -> Callable[..
 
     async def get_horse_feature_matrix(
         race_code: RaceCode,
+        allow_partial_speed: Annotated[
+            bool,
+            Field(description="一部馬に速度指標が未収録でも、欠測馬をnullのまま保持して残りの馬の特徴量を返すか"),
+        ] = False,
     ) -> GetHorseFeatureMatrixOutput:
         """対象レースの前日までの出走馬特徴量行列を取得する。
 
@@ -175,7 +182,12 @@ def build_get_horse_feature_matrix_tool(database: JvDataDatabase) -> Callable[..
                     }
                 ),
             )
-        await ensure_speed_quality_available(database, race_code)
+        if allow_partial_speed:
+            status = await get_speed_quality_status(database, race_code)
+            if status.status in {"race_unavailable", "no_declared_entries"} or status.available_entries == 0:
+                await ensure_speed_quality_available(database, race_code)
+        else:
+            await ensure_speed_quality_available(database, race_code)
         rows = await fetch_rows(
             database,
             _SQL,

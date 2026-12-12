@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import clean_person_name, clean_whitespace
 
 HorseName = Annotated[str, Field(description="競走馬名による検索条件")]
 KettoTorokuBango = Annotated[str, Field(description="競走馬の血統登録番号")]
@@ -28,6 +29,9 @@ class HorseDetailsItem(BaseModel):
     breed_name: str | None = Field(default=None, description="品種名")
     coat_color_code: str | None = Field(default=None, description="毛色コード")
     coat_color_name: str | None = Field(default=None, description="毛色")
+    sire_name: str | None = Field(default=None, description="父馬名")
+    dam_name: str | None = Field(default=None, description="母馬名")
+    dam_sire_name: str | None = Field(default=None, description="母父名")
     birth_date: str | None = Field(default=None, description="生年月日")
     registered_date: str | None = Field(default=None, description="登録日")
     deregistered_date: str | None = Field(default=None, description="抹消日")
@@ -66,6 +70,9 @@ SELECT
     h.breed_name,
     h.coat_color_code,
     h.coat_color_name,
+    dh.pedigree_three_generations -> 0 ->> 'f018_b' AS sire_name,
+    dh.pedigree_three_generations -> 1 ->> 'f018_b' AS dam_name,
+    dh.pedigree_three_generations -> 4 ->> 'f018_b' AS dam_sire_name,
     h.birth_date,
     h.registered_date,
     h.deregistered_date,
@@ -85,6 +92,7 @@ SELECT
     h.deep_closer_count,
     h.registered_race_count
 FROM jv_mart.horses AS h
+LEFT JOIN jv_data.horses AS dh ON dh.horse_id = h.horse_id
 WHERE (:horse_name = '' OR h.horse_name ILIKE '%' || :horse_name || '%')
   AND (:ketto_toroku_bango = '' OR h.horse_id = :ketto_toroku_bango)
 ORDER BY h.is_active DESC, h.horse_id
@@ -101,7 +109,7 @@ def build_get_horse_details_tool(database: JvDataDatabase) -> Callable[..., obje
     ) -> GetHorseDetailsOutput:
         """競走馬の基本情報を取得する。
 
-        競走馬名または血統登録番号で検索し、プロフィール、所属、賞金、脚質集計を返す。
+        競走馬名または血統登録番号で検索し、プロフィール・父母母父・所属・賞金・脚質集計を返す。
 
         Args:
             horse_name: 競走馬名の部分一致条件。
@@ -124,6 +132,19 @@ def build_get_horse_details_tool(database: JvDataDatabase) -> Callable[..., obje
                 "limit": 100,
             },
         )
-        return GetHorseDetailsOutput(horses=rows)
+        cleaned = [
+            {
+                **row,
+                "horse_name": clean_whitespace(row.get("horse_name")),
+                "sire_name": clean_whitespace(row.get("sire_name")),
+                "dam_name": clean_whitespace(row.get("dam_name")),
+                "dam_sire_name": clean_whitespace(row.get("dam_sire_name")),
+                "trainer_name": clean_person_name(row.get("trainer_name")),
+                "breeder_name": clean_whitespace(row.get("breeder_name")),
+                "owner_name": clean_whitespace(row.get("owner_name")),
+            }
+            for row in rows
+        ]
+        return GetHorseDetailsOutput(horses=cleaned)
 
     return get_horse_details

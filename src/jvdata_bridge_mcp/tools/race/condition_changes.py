@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._race_boundary import before_target_race_sql
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import clean_person_name, clean_whitespace
 from jvdata_bridge_mcp.tools.race._class_facts import OfficialClassFact, class_join_sql
 
 RaceCode = Annotated[str, Field(description="対象レースを識別する16桁のレースコード")]
@@ -176,7 +177,7 @@ class RaceConditionChangeItem(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    horse_number: str = Field(description="馬番")
+    horse_number: int = Field(description="馬番")
     horse_name: str | None = Field(default=None, description="馬名")
     horse_id: str = Field(description="競走馬ID")
     current_conditions: RaceCurrentConditions = Field(description="今回の条件")
@@ -460,8 +461,7 @@ WITH race_context AS MATERIALIZED (
       AND c.horse_number IS NOT NULL
 
     ORDER BY c.race_id, c.horse_number, c.horse_id
-), ranked_history AS (
-    -- 馬ごとに別々のLATERAL検索をせず、対象馬の履歴を一度に順位付けする。
+), eligible_runs AS MATERIALIZED (
     SELECT
         t.horse_number AS target_horse_number,
         t.horse_id AS target_horse_id,
@@ -472,7 +472,10 @@ WITH race_context AS MATERIALIZED (
         h.track_name,
         h.distance_meters,
         h.finish_position,
-        h.is_complete_result,h.is_final_result,h.result_status_code,
+        h.is_finisher,
+        h.is_complete_result,
+        h.is_final_result,
+        h.result_status_code,
         h.final_win_odds,
         h.final_win_popularity,
         h.elapsed_seconds,
@@ -494,6 +497,26 @@ WITH race_context AS MATERIALIZED (
      AND h.is_complete_result IS TRUE
      AND (h.is_final_result IS TRUE OR h.result_status_code='provisional_complete')
      AND h.is_starter IS TRUE
+    WHERE h.horse_id = ANY(ARRAY(SELECT horse_id FROM target_cards))
+), top_history AS MATERIALIZED (
+    SELECT * FROM eligible_runs WHERE run_index <= :recent_runs
+), past_races AS MATERIALIZED (
+    SELECT pr.*
+    FROM jv_data.races AS pr
+    WHERE pr.race_id = ANY(ARRAY(SELECT DISTINCT race_id FROM top_history))
+), past_cards AS MATERIALIZED (
+    SELECT DISTINCT ON (c2.race_id, c2.horse_id)
+        c2.race_id,
+        c2.horse_id,
+        c2.horse_age,
+        c2.jockey_name,
+        c2.trainer_name,
+        c2.assigned_weight_kg,
+        c2.body_weight_kg,
+        c2.body_weight_change_kg
+    FROM jv_mart.race_cards AS c2
+    WHERE c2.race_id = ANY(ARRAY(SELECT DISTINCT race_id FROM top_history))
+    ORDER BY c2.race_id, c2.horse_id, c2.horse_number
 ), history_details AS MATERIALIZED (
     SELECT
         h.*,
@@ -505,23 +528,12 @@ WITH race_context AS MATERIALIZED (
         previous_card.assigned_weight_kg AS previous_assigned_weight,
         previous_card.body_weight_kg AS previous_body_weight,
         previous_card.body_weight_change_kg AS previous_body_weight_change
-    FROM ranked_history AS h
-    LEFT JOIN jv_data.races AS pr ON pr.race_id = h.race_id
-    LEFT JOIN LATERAL (
-        SELECT
-            c2.horse_age, c2.jockey_name,
-            c2.trainer_name,
-            c2.assigned_weight_kg,
-            c2.body_weight_kg,
-            c2.body_weight_change_kg
-        FROM jv_mart.race_cards AS c2
-        WHERE c2.race_id = h.race_id
-          AND c2.horse_id = h.target_horse_id
-        ORDER BY c2.horse_number
-        LIMIT 1
-    ) AS previous_card ON TRUE
+    FROM top_history AS h
+    LEFT JOIN past_races AS pr ON pr.race_id = h.race_id
+    LEFT JOIN past_cards AS previous_card
+      ON previous_card.race_id = h.race_id
+     AND previous_card.horse_id = h.target_horse_id
     {class_join_sql("pr", "history_class", "previous_card.horse_age")}
-    WHERE h.run_index <= :recent_runs
 ), history_summary AS (
     SELECT
         h.target_horse_number,
@@ -647,9 +659,9 @@ LEFT JOIN LATERAL (
                 WHEN rc.track_name LIKE '%ダート%' THEN 'dirt' END),
         'earliest_stored_race_date', MIN(ch.race_date), 'last_stored_race_date', MAX(ch.race_date)
     ) AS facts
-    FROM jv_mart.horse_runs ch WHERE ch.horse_id = t.horse_id
-      AND {before_target_race_sql("ch", "rc.race_date")} AND substring(ch.race_id FROM 9 FOR 2) BETWEEN '01' AND '10'
-      AND (ch.is_final_result IS TRUE OR ch.result_status_code='provisional_complete') AND ch.is_complete_result IS TRUE AND ch.is_starter IS TRUE
+    FROM eligible_runs ch WHERE ch.target_horse_id = t.horse_id
+      AND ch.race_id <> :race_code
+      AND substring(ch.race_id FROM 9 FOR 2) BETWEEN '01' AND '10'
 ) career ON TRUE
 ORDER BY t.horse_number
 LIMIT :limit
@@ -709,8 +721,8 @@ def _make_last_start(row: dict[str, object]) -> RaceLastStart | None:
             third_corner=int(row["previous_corner_3"]) if row.get("previous_corner_3") is not None else None,
             fourth_corner=int(row["previous_corner_4"]) if row.get("previous_corner_4") is not None else None,
         ),
-        jockey_name=row.get("previous_jockey_name"),
-        trainer_name=row.get("previous_trainer_name"),
+        jockey_name=clean_person_name(row.get("previous_jockey_name")),
+        trainer_name=clean_person_name(row.get("previous_trainer_name")),
         assigned_weight=(
             float(row["previous_assigned_weight"]) if row.get("previous_assigned_weight") is not None else None
         ),
@@ -779,7 +791,11 @@ def _build_condition_changes(row: dict[str, object], previous: RaceLastStart | N
     weight_change = (
         current_weight - previous_weight if current_weight is not None and previous_weight is not None else None
     )
-    jockey_changed = None if previous is None else row.get("current_jockey_name") != previous.jockey_name
+    jockey_changed = (
+        None
+        if previous is None
+        else clean_person_name(row.get("current_jockey_name")) != clean_person_name(previous.jockey_name)
+    )
     return RaceConditionChanges(
         distance=ConditionValueChange(
             current=current_distance,
@@ -793,17 +809,9 @@ def _build_condition_changes(row: dict[str, object], previous: RaceLastStart | N
         course_direction=_value_change(current_parts["direction"], previous_parts["direction"]),
         course_layout=_value_change(current_parts["layout"], previous_parts["layout"]),
         track_configuration=_value_change(current_track, previous_track),
-        racecourse=ConditionValueChange(
-            current=current_course,
-            previous=previous_course,
-            changed=(current_course != previous_course if previous_course is not None else None),
-        ),
+        racecourse=_value_change(current_course, previous_course),
         race_class=RaceClassChange(**class_change),
-        track_condition=ConditionValueChange(
-            current=current_condition,
-            previous=previous_condition,
-            changed=(current_condition != previous_condition if previous_condition is not None else None),
-        ),
+        track_condition=_value_change(current_condition, previous_condition),
         interval_days=interval_days,
         interval_category=_interval_category(interval_days),
         jockey_changed=jockey_changed,
@@ -865,13 +873,13 @@ def build_race_condition_change_facts_tool(database: JvDataDatabase) -> Callable
             ]
             items.append(
                 RaceConditionChangeItem(
-                    horse_number=f"{int(row['horse_number']):02d}",
-                    horse_name=row.get("horse_name"),
+                    horse_number=int(row["horse_number"]),
+                    horse_name=clean_whitespace(row.get("horse_name")),
                     horse_id=str(row["horse_id"]),
                     current_conditions=RaceCurrentConditions(
                         class_fact=row.get("current_class_fact"),
-                        jockey_name=row.get("current_jockey_name"),
-                        trainer_name=row.get("current_trainer_name"),
+                        jockey_name=clean_person_name(row.get("current_jockey_name")),
+                        trainer_name=clean_person_name(row.get("current_trainer_name")),
                         assigned_weight=(
                             float(row["current_assigned_weight"])
                             if row.get("current_assigned_weight") is not None

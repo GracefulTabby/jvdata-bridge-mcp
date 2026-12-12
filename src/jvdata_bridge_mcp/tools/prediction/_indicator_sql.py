@@ -92,18 +92,64 @@ WITH target AS MATERIALIZED (
     WHERE jockey_id IS NOT NULL
 ), jockey_ranked_entries AS MATERIALIZED (
     SELECT
-        target_jockey.jockey_id,
+        e.jockey_id,
         e.race_id,
         e.race_date,
         e.horse_id,
         ROW_NUMBER() OVER (
-            PARTITION BY target_jockey.jockey_id
+            PARTITION BY e.jockey_id
             ORDER BY e.race_date DESC, e.race_id DESC
         ) AS recency_rank
-    FROM target_jockeys AS target_jockey
-    JOIN jv_mart.entry_performances AS e ON e.jockey_id = target_jockey.jockey_id
-    WHERE e.race_date < target_jockey.historical_cutoff_date
-      AND e.race_date >= target_jockey.historical_cutoff_date - INTERVAL '730 days'
+    FROM jv_mart.entry_performances AS e
+    WHERE e.jockey_id = ANY(ARRAY(SELECT jockey_id FROM target_jockeys))
+      AND e.race_date < (SELECT historical_cutoff_date FROM target)
+      AND e.race_date >= (SELECT historical_cutoff_date - INTERVAL '730 days' FROM target)
+), jockey_top_entries AS MATERIALIZED (
+    SELECT jockey_id, race_id, race_date, horse_id, recency_rank
+    FROM jockey_ranked_entries
+    WHERE recency_rank <= 30
+), target_trainers AS MATERIALIZED (
+    SELECT DISTINCT trainer_id, historical_cutoff_date
+    FROM target_cards
+    WHERE trainer_id IS NOT NULL
+), trainer_ranked_entries AS MATERIALIZED (
+    SELECT
+        e.trainer_id,
+        e.race_id,
+        e.race_date,
+        e.horse_id,
+        ROW_NUMBER() OVER (
+            PARTITION BY e.trainer_id
+            ORDER BY e.race_date DESC, e.race_id DESC
+        ) AS recency_rank
+    FROM jv_mart.entry_performances AS e
+    WHERE e.trainer_id = ANY(ARRAY(SELECT trainer_id FROM target_trainers))
+      AND e.race_date < (SELECT historical_cutoff_date FROM target)
+      AND e.race_date >= (SELECT historical_cutoff_date - INTERVAL '1095 days' FROM target)
+), trainer_top_entries AS MATERIALIZED (
+    SELECT trainer_id, race_id, race_date, horse_id, recency_rank
+    FROM trainer_ranked_entries
+    WHERE recency_rank <= 50
+), people_race_ids AS MATERIALIZED (
+    SELECT race_id FROM jockey_top_entries
+    UNION
+    SELECT race_id FROM trainer_top_entries
+), people_races AS MATERIALIZED (
+    SELECT r.race_id, r.starters
+    FROM jv_data.races AS r
+    WHERE r.race_id = ANY(ARRAY(SELECT race_id FROM people_race_ids))
+), people_results AS MATERIALIZED (
+    SELECT DISTINCT ON (rr.race_id, rr.horse_id)
+        rr.race_id,
+        rr.horse_id,
+        rr.finish_position
+    FROM jv_mart.race_results AS rr
+    WHERE rr.race_id = ANY(ARRAY(SELECT race_id FROM people_race_ids))
+      AND rr.is_final_result
+      AND rr.is_complete_result
+      AND rr.is_starter
+      AND rr.is_finisher
+    ORDER BY rr.race_id, rr.horse_id
 ), jockey_features AS MATERIALIZED (
     SELECT
         limited.jockey_id,
@@ -117,39 +163,12 @@ WITH target AS MATERIALIZED (
             COALESCE(SUM(POWER(0.985, limited.recency_rank - 1))
                 FILTER (WHERE result.finish_position IS NOT NULL), 0.0) + 8.0
         ) AS jockey_form_raw
-    FROM jockey_ranked_entries AS limited
-    JOIN jv_data.races AS history_race ON history_race.race_id = limited.race_id
-    LEFT JOIN LATERAL (
-        SELECT rr.finish_position
-        FROM jv_mart.race_results AS rr
-        WHERE rr.race_id = limited.race_id
-          AND rr.horse_id = limited.horse_id
-          AND rr.is_final_result
-          AND rr.is_complete_result
-          AND rr.is_starter
-          AND rr.is_finisher
-        LIMIT 1
-    ) AS result ON TRUE
-    WHERE limited.recency_rank <= 30
+    FROM jockey_top_entries AS limited
+    JOIN people_races AS history_race ON history_race.race_id = limited.race_id
+    LEFT JOIN people_results AS result
+      ON result.race_id = limited.race_id
+     AND result.horse_id = limited.horse_id
     GROUP BY limited.jockey_id
-), target_trainers AS MATERIALIZED (
-    SELECT DISTINCT trainer_id, historical_cutoff_date
-    FROM target_cards
-    WHERE trainer_id IS NOT NULL
-), trainer_ranked_entries AS MATERIALIZED (
-    SELECT
-        target_trainer.trainer_id,
-        e.race_id,
-        e.race_date,
-        e.horse_id,
-        ROW_NUMBER() OVER (
-            PARTITION BY target_trainer.trainer_id
-            ORDER BY e.race_date DESC, e.race_id DESC
-        ) AS recency_rank
-    FROM target_trainers AS target_trainer
-    JOIN jv_mart.entry_performances AS e ON e.trainer_id = target_trainer.trainer_id
-    WHERE e.race_date < target_trainer.historical_cutoff_date
-      AND e.race_date >= target_trainer.historical_cutoff_date - INTERVAL '1095 days'
 ), trainer_features AS MATERIALIZED (
     SELECT
         limited.trainer_id,
@@ -163,20 +182,11 @@ WITH target AS MATERIALIZED (
             COALESCE(SUM(POWER(0.99, limited.recency_rank - 1))
                 FILTER (WHERE result.finish_position IS NOT NULL), 0.0) + 12.0
         ) AS trainer_form_raw
-    FROM trainer_ranked_entries AS limited
-    JOIN jv_data.races AS history_race ON history_race.race_id = limited.race_id
-    LEFT JOIN LATERAL (
-        SELECT rr.finish_position
-        FROM jv_mart.race_results AS rr
-        WHERE rr.race_id = limited.race_id
-          AND rr.horse_id = limited.horse_id
-          AND rr.is_final_result
-          AND rr.is_complete_result
-          AND rr.is_starter
-          AND rr.is_finisher
-        LIMIT 1
-    ) AS result ON TRUE
-    WHERE limited.recency_rank <= 50
+    FROM trainer_top_entries AS limited
+    JOIN people_races AS history_race ON history_race.race_id = limited.race_id
+    LEFT JOIN people_results AS result
+      ON result.race_id = limited.race_id
+     AND result.horse_id = limited.horse_id
     GROUP BY limited.trainer_id
 ), raw_features AS MATERIALIZED (
     SELECT
@@ -357,7 +367,7 @@ WITH target AS MATERIALIZED (
     ) AS recent
     LEFT JOIN jockey_features AS jockey ON jockey.jockey_id = c.jockey_id
     LEFT JOIN trainer_features AS trainer ON trainer.trainer_id = c.trainer_id
-    JOIN speed_features AS speed ON speed.horse_id = c.horse_id
+    LEFT JOIN speed_features AS speed ON speed.horse_id = c.horse_id
     CROSS JOIN LATERAL (
         SELECT
             (
@@ -417,7 +427,13 @@ WITH target AS MATERIALIZED (
         PERCENT_RANK() OVER (ORDER BY f.jockey_form_raw) AS jockey_form_score,
         PERCENT_RANK() OVER (ORDER BY f.trainer_form_raw) AS trainer_form_score,
         PERCENT_RANK() OVER (ORDER BY f.horse_jockey_form_raw) AS horse_jockey_form_score,
-        PERCENT_RANK() OVER (ORDER BY f.speed_quality_raw) AS speed_quality_score
+        CASE
+            WHEN f.speed_quality_raw IS NULL THEN NULL
+            ELSE PERCENT_RANK() OVER (
+                PARTITION BY (f.speed_quality_raw IS NOT NULL)
+                ORDER BY f.speed_quality_raw
+            )
+        END AS speed_quality_score
     FROM raw_features AS f
 )
 """

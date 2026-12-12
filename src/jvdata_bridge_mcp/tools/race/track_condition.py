@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._observation_scope import observation_parameters
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import clean_sentinel_name, clean_whitespace, surface_from_track
 from jvdata_bridge_mcp.tools.race._weather import WEATHER_EVENTS_SQL, reconstruct_weather
 
 RaceCode = Annotated[str, Field(description="対象レースを識別する16桁のレースコード")]
@@ -31,6 +32,8 @@ class TrackConditionItem(BaseModel):
     turf_condition_name: str | None = Field(default=None, description="芝馬場状態")
     dirt_condition_code: str | None = Field(default=None, description="ダート馬場状態コード")
     dirt_condition_name: str | None = Field(default=None, description="ダート馬場状態")
+    target_surface: str | None = Field(default=None, description="対象レースの走路材質（turf/dirt/jump）")
+    target_condition_name: str | None = Field(default=None, description="対象レース走路の現在馬場状態")
     track_code: str | None = Field(default=None, description="走路コード")
     track_name: str | None = Field(default=None, description="走路名")
     observation_status: str = "unavailable"
@@ -81,11 +84,18 @@ def build_track_condition_summary_tool(database: JvDataDatabase) -> Callable[...
             return TrackConditionSummaryOutput(conditions=[], analysis_at=str(parameters["analysis_at"]))
         first = rows[0]
         weather = reconstruct_weather(rows, analysis_at=str(parameters["analysis_at"]))
-        payload = {
-            key: first.get(key)
-            for key in ("race_code", "racecourse_code", "racecourse_name", "track_code", "track_name")
+        track_code = first.get("track_code")
+        track_name = clean_whitespace(first.get("track_name"))
+        surface = surface_from_track(track_code, track_name)
+        payload: dict[str, object] = {
+            "race_code": first.get("race_code"),
+            "racecourse_code": first.get("racecourse_code"),
+            "racecourse_name": first.get("racecourse_name"),
+            "track_code": track_code,
+            "track_name": track_name,
+            "target_surface": surface,
+            "race_date": first.get("target_race_date"),
         }
-        payload["race_date"] = first.get("target_race_date")
         payload.update(weather)
         payload["information_policy"] = (
             "current_WF_events; target_day_observed"
@@ -94,7 +104,17 @@ def build_track_condition_summary_tool(database: JvDataDatabase) -> Callable[...
         )
         for field in ("weather", "turf_condition", "dirt_condition"):
             for suffix in ("code", "name"):
-                payload[f"{field}_{suffix}"] = weather.get(f"current_{field}_{suffix}")
+                value = weather.get(f"current_{field}_{suffix}")
+                if suffix == "name":
+                    value = clean_sentinel_name(value)
+                    payload[f"current_{field}_name"] = value
+                payload[f"{field}_{suffix}"] = value
+        if surface == "turf":
+            payload["target_condition_name"] = payload.get("turf_condition_name")
+        elif surface == "dirt":
+            payload["target_condition_name"] = payload.get("dirt_condition_name")
+        else:
+            payload["target_condition_name"] = payload.get("turf_condition_name") or payload.get("dirt_condition_name")
         return TrackConditionSummaryOutput(conditions=[payload], analysis_at=str(parameters["analysis_at"]))
 
     return track_condition_summary

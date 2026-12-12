@@ -6,7 +6,7 @@ import base64
 import hashlib
 import json
 from collections.abc import Mapping
-from typing import Annotated, Callable, Final
+from typing import Annotated, Callable, Final, Literal
 
 from pydantic import BaseModel, Field
 from sqlglot import parse_one
@@ -19,7 +19,7 @@ MaxRows = Annotated[int, Field(description="返却する最大行数")]
 ParametersJson = Annotated[str, Field(description="SQLバインドパラメータのJSONオブジェクト")]
 PreRaceMode = Annotated[bool, Field(description="発走前に利用可能なread modelだけへ制限するか")]
 SqlContext = Annotated[
-    str | None,
+    Literal["development", "pre_race_prediction", "post_race_review"] | None,
     Field(description="SQL実行コンテキスト。development、pre_race_prediction、post_race_reviewのいずれか"),
 ]
 

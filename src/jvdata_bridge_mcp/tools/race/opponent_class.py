@@ -39,6 +39,9 @@ class PastRaceTopThreeOpponent(BaseModel):
     result_status_code: str | None = None
     finish_position: int = Field(description="その過去レースでの着順")
     time_difference_seconds: float | None = Field(default=None, description="勝馬とのタイム差。秒")
+    subsequent_wins_before_target: int = Field(
+        default=0, description="この過去走より後かつ対象レース前に当該相手馬が記録したJRA勝利数"
+    )
     record_before_target: OpponentRecordBeforeTarget | None = Field(
         default=None, description="今回のレース日より前の確定完走成績。欠損時はnull"
     )
@@ -94,14 +97,11 @@ WITH target AS MATERIALIZED (
       AND c.horse_number IS NOT NULL
 
     ORDER BY c.race_id, c.horse_number, c.horse_id
-), ranked_history AS MATERIALIZED (
+), raw_ranked AS MATERIALIZED (
     SELECT
         c.horse_number, c.horse_id, c.horse_name,
         h.race_id AS past_race_code, h.race_date AS past_race_date,
-        r.race_name AS past_race_name,
-        history_class.class_name, history_class.class_fact,
-        r.starters AS field_size,
-        h.finish_position AS horse_finish_position,h.is_final_result,h.result_status_code,
+        h.finish_position AS horse_finish_position, h.is_final_result, h.result_status_code,
         CASE WHEN h.finish_position = 1 THEN 0.0 ELSE h.time_difference_seconds END
             AS horse_time_difference_seconds,
         ROW_NUMBER() OVER (
@@ -115,13 +115,33 @@ WITH target AS MATERIALIZED (
      AND (h.is_final_result IS TRUE OR h.result_status_code='provisional_complete')
      AND h.is_complete_result IS TRUE
      AND h.is_starter IS TRUE
-    JOIN jv_data.races AS r ON r.race_id = h.race_id
-    LEFT JOIN LATERAL (SELECT horse_age FROM jv_mart.race_cards
-        WHERE race_id = h.race_id AND horse_id = h.horse_id
-        ORDER BY horse_number LIMIT 1) pc ON TRUE
-    {class_join_sql("r", "history_class", "pc.horse_age")}
+    WHERE h.horse_id = ANY(ARRAY(SELECT horse_id FROM target_cards))
+), top_runs AS MATERIALIZED (
+    SELECT * FROM raw_ranked WHERE run_number <= :recent_runs
+), past_races AS MATERIALIZED (
+    SELECT r.*
+    FROM jv_data.races AS r
+    WHERE r.race_id = ANY(ARRAY(SELECT DISTINCT past_race_code FROM top_runs))
+), past_cards AS MATERIALIZED (
+    SELECT DISTINCT ON (c.race_id, c.horse_id)
+        c.race_id, c.horse_id, c.horse_age
+    FROM jv_mart.race_cards AS c
+    WHERE c.race_id = ANY(ARRAY(SELECT DISTINCT past_race_code FROM top_runs))
+    ORDER BY c.race_id, c.horse_id, c.horse_number
 ), selected_history AS MATERIALIZED (
-    SELECT * FROM ranked_history WHERE run_number <= :recent_runs
+    SELECT
+        tr.horse_number, tr.horse_id, tr.horse_name,
+        tr.past_race_code, tr.past_race_date,
+        r.race_name AS past_race_name,
+        history_class.class_name, history_class.class_fact,
+        r.starters AS field_size,
+        tr.horse_finish_position, tr.is_final_result, tr.result_status_code,
+        tr.horse_time_difference_seconds,
+        tr.run_number
+    FROM top_runs AS tr
+    JOIN past_races AS r ON r.race_id = tr.past_race_code
+    LEFT JOIN past_cards AS pc ON pc.race_id = tr.past_race_code AND pc.horse_id = tr.horse_id
+    {class_join_sql("r", "history_class", "pc.horse_age")}
 )
 SELECT
     h.horse_number, h.horse_id, h.horse_name, h.run_number,
@@ -138,6 +158,7 @@ SELECT
 FROM selected_history AS h
 LEFT JOIN jv_mart.race_results AS peer
   ON peer.race_id = h.past_race_code
+ AND peer.race_id = ANY(ARRAY(SELECT DISTINCT past_race_code FROM selected_history))
  AND peer.horse_id <> h.horse_id
  AND (peer.finish_position BETWEEN 1 AND 3 OR peer.horse_id IN (SELECT horse_id FROM target_cards))
  AND (peer.is_final_result IS TRUE OR peer.result_status_code='provisional_complete')
@@ -173,14 +194,39 @@ GROUP BY h.horse_id
 """
 
 
+_SUBSEQUENT_WINS_SQL = f"""
+WITH pairs AS MATERIALIZED (
+    SELECT DISTINCT ON (pair_key) pair_key, horse_id, CAST(since_date AS date) AS since_date
+    FROM jsonb_to_recordset(CAST(:pairs AS jsonb)) AS x(pair_key text, horse_id text, since_date text)
+), target AS (
+    SELECT race_date FROM jv_data.races WHERE race_id = :race_code
+)
+SELECT p.pair_key, COUNT(*)::int AS subsequent_wins
+FROM pairs AS p
+CROSS JOIN target AS t
+JOIN jv_mart.horse_runs AS h
+  ON h.horse_id = p.horse_id
+ AND h.race_date > p.since_date
+ AND {before_target_race_sql("h", "t.race_date")}
+ AND (h.is_final_result IS TRUE OR h.result_status_code = 'provisional_complete')
+ AND h.is_complete_result IS TRUE
+ AND h.is_starter IS TRUE
+ AND h.is_finisher IS TRUE
+ AND h.finish_position = 1
+GROUP BY p.pair_key
+"""
+
+
 def _items_from_rows(
     rows: list[dict[str, object]],
     records: dict[str, OpponentRecordBeforeTarget] | None = None,
+    subsequent_wins: dict[str, int] | None = None,
 ) -> list[RaceOpponentClassItem]:
     """同じ過去走の相手馬行を一つの説明可能なFactへ束ねる。"""
 
     grouped: dict[tuple[int, str], RaceOpponentClassItem] = {}
     opponent_records = records or {}
+    sub_wins = subsequent_wins or {}
     for row in rows:
         horse_number = int(row["horse_number"])
         past_race_code = str(row["past_race_code"])
@@ -238,6 +284,7 @@ def _items_from_rows(
                     ),
                     is_final_result=row.get("opponent_is_final_result"),
                     result_status_code=row.get("opponent_result_status_code"),
+                    subsequent_wins_before_target=sub_wins.get(f"{past_race_code}:{row['opponent_horse_id']}", 0),
                     record_before_target=opponent_records.get(str(row["opponent_horse_id"])),
                 )
             )
@@ -294,10 +341,33 @@ def build_race_opponent_class_facts_tool(database: JvDataDatabase) -> Callable[.
             )
             for row in record_rows
         }
+        import json
+
+        pairs_map: dict[str, dict[str, str]] = {}
+        for row in rows:
+            opp_id = row.get("opponent_horse_id")
+            pos = row.get("opponent_finish_position")
+            if opp_id is not None and isinstance(pos, int) and 1 <= pos <= 3:
+                pkey = f"{row['past_race_code']}:{opp_id}"
+                pairs_map.setdefault(
+                    pkey,
+                    {"pair_key": pkey, "horse_id": str(opp_id), "since_date": str(row["past_race_date"])},
+                )
+        sub_rows = (
+            await fetch_rows(
+                database,
+                _SUBSEQUENT_WINS_SQL,
+                {"race_code": race_code, "pairs": json.dumps(list(pairs_map.values()))},
+                statement_timeout_seconds=60,
+            )
+            if pairs_map
+            else []
+        )
+        subsequent_wins = {str(r["pair_key"]): int(r["subsequent_wins"]) for r in sub_rows}
         return RaceOpponentClassFactsOutput(
             race_code=race_code,
             recent_runs=bounded_runs,
-            items=_items_from_rows(rows, records),
+            items=_items_from_rows(rows, records, subsequent_wins),
         )
 
     return race_opponent_class_facts

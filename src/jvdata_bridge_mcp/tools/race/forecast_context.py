@@ -14,11 +14,12 @@ from jvdata_bridge_mcp.knowledge_resources import load_knowledge_resources
 from jvdata_bridge_mcp.tools._observation_scope import JST, now_jst
 from jvdata_bridge_mcp.tools._race_date import race_date_from_code
 from jvdata_bridge_mcp.tools._runtime import fetch_rows, forecast_read_session
+from jvdata_bridge_mcp.tools._text import clean_whitespace, surface_from_track
 from jvdata_bridge_mcp.tools.bloodline.distance_bias import build_bloodline_distance_bias_tool
 from jvdata_bridge_mcp.tools.pace.course_profile import CourseProfileOptions, build_race_pace_course_profile_tool
 from jvdata_bridge_mcp.tools.prediction._position_provenance import position_model_provenance
 from jvdata_bridge_mcp.tools.prediction.positions import PositionScenarioUnavailable, forecast_position_scenarios
-from jvdata_bridge_mcp.tools.race._class_facts import class_join_sql
+from jvdata_bridge_mcp.tools.race._class_facts import class_join_sql, format_class_fact_id
 from jvdata_bridge_mcp.tools.race.condition_changes import build_race_condition_change_facts_tool
 from jvdata_bridge_mcp.tools.race.entries import build_entries_list_tool
 from jvdata_bridge_mcp.tools.race.opponent_class import build_race_opponent_class_facts_tool
@@ -67,8 +68,11 @@ class RaceForecastContextOutput(BaseModel):
 
 
 _RACE_SQL = f"""
-SELECT r.race_id AS race_code,r.race_date,r.scheduled_start_at,r.venue_code,r.venue_name,
-    r.distance_meters,r.track_code,r.track_name,cl.class_fact
+SELECT r.race_id AS race_code, r.race_number, r.race_name, r.race_subtitle,
+    r.grade_code, r.grade_name, r.course_division,
+    r.race_date, r.scheduled_start_at, r.venue_code, r.venue_name,
+    r.distance_meters, r.track_code, r.track_name,
+    cl.class_name, cl.age_condition_name, cl.weight_type_name, cl.is_female_only, cl.class_fact
 FROM jv_data.races r {class_join_sql("r", "cl")}
 WHERE r.race_id = :race_code
 """
@@ -196,7 +200,7 @@ def _share_race_and_class_facts(
         classification = container.pop("class_fact", None)
         if not classification:
             return
-        key = f"jra-class:{classification['source_race_code']}:{classification.get('applicable_horse_age')}"
+        key = format_class_fact_id(str(classification["source_race_code"]), classification.get("applicable_horse_age"))
         facts.setdefault(key, classification)
         container["class_fact_id"] = key
 
@@ -214,6 +218,70 @@ def _share_race_and_class_facts(
         fact["race_fact_id"] = key
     for horse in horses:
         class_reference(horse.get("current_conditions", {}))
+
+
+def _prune_nones(value: object) -> object:
+    if isinstance(value, dict):
+        cleaned: dict[str, object] = {}
+        for k, v in value.items():
+            if v is None:
+                continue
+            pruned = _prune_nones(v)
+            if pruned is None or pruned == {} or pruned == []:
+                continue
+            cleaned[k] = pruned
+        return cleaned
+    if isinstance(value, list):
+        return [_prune_nones(v) for v in value if v is not None]
+    return value
+
+
+def _prune_compact_context(
+    entries_out: list[dict[str, object]],
+    facts: dict[str, dict[str, object]],
+    horses: list[dict[str, object]],
+    sections_out: dict[str, object],
+) -> tuple[list[dict[str, object]], dict[str, dict[str, object]], list[dict[str, object]]]:
+    """compactモード向けにnull・内部ハッシュ・冗長な定型説明を省く。"""
+
+    compact_entries = [{k: v for k, v in entry.items() if v is not None} for entry in entries_out]
+    compact_facts: dict[str, dict[str, object]] = {}
+    for key, raw_fact in facts.items():
+        fact = dict(raw_fact)
+        fact.pop("source_record_id", None)
+        fact.pop("running_style_code", None)
+        fact.pop("evaluation_comment", None)
+        fact.pop("evaluation_points", None)
+        if fact.get("margin_name"):
+            fact.pop("margin_code", None)
+        seg_lengths = fact.get("lap_segment_lengths_meters")
+        if isinstance(seg_lengths, list) and seg_lengths and all(seg == 200 for seg in seg_lengths):
+            fact.pop("lap_segment_lengths_meters", None)
+        pruned = _prune_nones(fact)
+        compact_facts[key] = pruned if isinstance(pruned, dict) else fact
+
+    compact_horses: list[dict[str, object]] = []
+    for raw_horse in horses:
+        pruned = _prune_nones(raw_horse)
+        horse = pruned if isinstance(pruned, dict) else dict(raw_horse)
+        horse.setdefault("horse_id", raw_horse.get("horse_id"))
+        horse.setdefault("run_fact_ids", raw_horse.get("run_fact_ids", []))
+        compact_horses.append(horse)
+
+    training = sections_out.get("training")
+    if isinstance(training, dict) and isinstance(training.get("items"), list):
+        compact_items = []
+        for item in training["items"]:
+            if not isinstance(item, dict):
+                continue
+            trimmed = dict(item)
+            for noisy_key in ("coverage", "score_semantics", "race_code"):
+                trimmed.pop(noisy_key, None)
+            pruned_item = _prune_nones(trimmed)
+            compact_items.append(pruned_item if isinstance(pruned_item, dict) else trimmed)
+        training["items"] = compact_items
+
+    return compact_entries, compact_facts, compact_horses
 
 
 def _special_facts(race: dict[str, object], facts: dict[str, dict[str, object]]) -> dict[str, object]:
@@ -261,6 +329,10 @@ def build_race_forecast_context_tool(database: JvDataDatabase) -> Callable[..., 
             int, Field(ge=0, le=20, description="全JRA経歴の条件別履歴件数。好走・凡走とも取得。0は省略")
         ] = 3,
         course_profile_options: CourseProfileOptions | None = None,
+        detail_level: Annotated[
+            Literal["compact", "full"],
+            Field(description="compactはnull・内部ハッシュ・冗長メタを省き軽量化、fullは全項目を返す"),
+        ] = "compact",
     ) -> RaceForecastContextOutput:
         """独立した馬評価用に出馬表・過去走・全経歴・相手・全頭調教・位置・コース・血統を一括取得。
 
@@ -282,7 +354,12 @@ def build_race_forecast_context_tool(database: JvDataDatabase) -> Callable[..., 
         races = await fetch_rows(database, _RACE_SQL, {"race_code": race_code}, disable_jit=True)
         if not races:
             raise ValueError("target race unavailable")
-        race = races[0]
+        race = dict(races[0])
+        race["race_name"] = clean_whitespace(race.get("race_name"))
+        race["race_subtitle"] = clean_whitespace(race.get("race_subtitle"))
+        race["track_name"] = clean_whitespace(race.get("track_name"))
+        race["course_division"] = clean_whitespace(race.get("course_division"))
+        race["surface"] = surface_from_track(race.get("track_code"), race.get("track_name"))
         target_date = race_date_from_code(race_code)
         if str(race.get("race_date")) != target_date.isoformat():
             raise ValueError("race date does not match race_code")
@@ -411,12 +488,15 @@ def build_race_forecast_context_tool(database: JvDataDatabase) -> Callable[..., 
             ]
             domain = _special_facts(race, facts)
             _share_race_and_class_facts(race, facts, horses)
+            entries_out = [e.model_dump() for e in entries.entries]
+            if detail_level == "compact":
+                entries_out, facts, horses = _prune_compact_context(entries_out, facts, horses, sections_out)
             return RaceForecastContextOutput(
                 race_code=race_code,
                 scheduled_start_at=str(race["scheduled_start_at"]) if race.get("scheduled_start_at") else None,
                 race_date=target_date.isoformat(),
                 race=race,
-                entries=[e.model_dump() for e in entries.entries],
+                entries=entries_out,
                 facts=facts,
                 horses=horses,
                 sections=sections_out,

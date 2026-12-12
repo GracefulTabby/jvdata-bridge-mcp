@@ -10,6 +10,7 @@ from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._race_boundary import RaceBoundary, RaceCode, before_boundary_sql, resolve_race_boundary
 from jvdata_bridge_mcp.tools._result_policy import ResultScope, include_provisional
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import clean_whitespace
 
 HorseName = Annotated[str, Field(description="競走馬名による検索条件")]
 KettoTorokuBango = Annotated[str, Field(description="競走馬の血統登録番号")]
@@ -25,6 +26,12 @@ class HorsePerformanceItem(BaseModel):
     starts: int = Field(description="全頭揃ったJRA結果の出走数")
     wins: int = Field(description="全頭揃ったJRA結果の勝利数")
     top3_finishes: int = Field(description="全頭揃ったJRA結果の3着以内数")
+    win_rate: float | None = Field(default=None, description="勝率（0〜1）")
+    top3_rate: float | None = Field(default=None, description="複勝率（0〜1）")
+    turf_starts: int = Field(default=0, description="芝の出走数")
+    turf_top3: int = Field(default=0, description="芝の3着以内数")
+    dirt_starts: int = Field(default=0, description="ダートの出走数")
+    dirt_top3: int = Field(default=0, description="ダートの3着以内数")
     average_finish_position: float | None = Field(default=None, description="全頭揃ったJRA結果の平均着順")
     average_win_odds: float | None = Field(default=None, description="全頭揃ったJRA結果の平均単勝オッズ")
     average_popularity: float | None = Field(default=None, description="全頭揃ったJRA結果の平均人気")
@@ -52,6 +59,12 @@ SELECT
     COUNT(*) FILTER (WHERE h.is_final_result IS FALSE) AS provisional_starts,
     COUNT(*) FILTER (WHERE h.finish_position = 1) AS wins,
     COUNT(*) FILTER (WHERE h.finish_position <= 3) AS top3_finishes,
+    COUNT(*) FILTER (WHERE h.track_name LIKE '%芝%' AND h.track_name NOT LIKE '%障害%') AS turf_starts,
+    COUNT(*) FILTER (WHERE h.track_name LIKE '%芝%' AND h.track_name NOT LIKE '%障害%' AND h.finish_position <= 3)
+        AS turf_top3,
+    COUNT(*) FILTER (WHERE h.track_name LIKE '%ダート%' AND h.track_name NOT LIKE '%障害%') AS dirt_starts,
+    COUNT(*) FILTER (WHERE h.track_name LIKE '%ダート%' AND h.track_name NOT LIKE '%障害%' AND h.finish_position <= 3)
+        AS dirt_top3,
     ROUND(AVG(h.finish_position)::numeric, 3) AS average_finish_position,
     ROUND(AVG(h.final_win_odds)::numeric, 3) AS average_win_odds,
     ROUND(AVG(h.final_win_popularity)::numeric, 3) AS average_popularity,
@@ -81,31 +94,47 @@ def build_analyze_horse_performance_tool(database: JvDataDatabase) -> Callable[.
     ) -> AnalyzeHorsePerformanceOutput:
         """競走馬の成績を集計・分析する。
 
-        JRAの全頭揃った成績・速報から出走数、勝利数、複勝圏数、平均着順、平均人気、末脚時計を集計する。
+        JRAの全頭揃った成績・速報から出走数、勝利数、複勝圏数、勝率・複勝率、芝/ダート別成績、
+        平均着順、平均人気、末脚時計を集計する。
 
         Args:
             horse_name: 競走馬名の部分一致条件。
             ketto_toroku_bango: 血統登録番号。データモデル上のhorse_idも照合する。
 
-        race_code指定時は対象レース以前の完了実績を自動集計する。当日の先行レースも含む。
-
         Returns:
             対象馬ごとのJRA確定成績集計。
         """
 
+        normalized_name = horse_name.strip()
+        normalized_id = ketto_toroku_bango.strip()
+        if not normalized_name and not normalized_id:
+            raise ValueError("horse_name or ketto_toroku_bango is required")
         boundary = await resolve_race_boundary(database, race_code)
         rows = await fetch_rows(
             database,
             _SQL,
             {
-                "horse_name": horse_name,
-                "ketto_toroku_bango": ketto_toroku_bango,
+                "horse_name": normalized_name,
+                "ketto_toroku_bango": normalized_id,
                 "limit": 100,
                 **boundary.parameters(),
                 "include_provisional": include_provisional(result_scope),
             },
             disable_jit=True,
         )
-        return AnalyzeHorsePerformanceOutput(performances=rows, boundary=boundary, result_policy=result_scope)
+        enriched = []
+        for row in rows:
+            starts = int(row.get("starts") or 0)
+            wins = int(row.get("wins") or 0)
+            top3 = int(row.get("top3_finishes") or 0)
+            enriched.append(
+                {
+                    **row,
+                    "horse_name": clean_whitespace(row.get("horse_name")),
+                    "win_rate": round(wins / starts, 4) if starts else None,
+                    "top3_rate": round(top3 / starts, 4) if starts else None,
+                }
+            )
+        return AnalyzeHorsePerformanceOutput(performances=enriched, boundary=boundary, result_policy=result_scope)
 
     return analyze_horse_performance

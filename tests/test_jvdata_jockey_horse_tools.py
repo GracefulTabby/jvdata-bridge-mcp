@@ -13,9 +13,9 @@ from jvdata_bridge_mcp.tools.jockey.top import build_get_top_jockeys_tool
 def test_top_jockeys_uses_overall_grain_and_a_minimum_sample() -> None:
     """当年・前年を累計へ混ぜず、少数出走の勝率をランキングから除外する。"""
 
-    assert "s.period_index = 3" in TOP_JOCKEYS_SQL
+    assert "s.period_index = :period_index" in TOP_JOCKEYS_SQL
     assert "s.condition_code = 'flat_total'" in TOP_JOCKEYS_SQL
-    assert "WHERE starts >= :min_starts" in TOP_JOCKEYS_SQL
+    assert "WHERE o.starts >= :min_starts" in TOP_JOCKEYS_SQL
     assert "s.finish_index = 0" in TOP_JOCKEYS_SQL
     assert "s.finish_index <= 2" in TOP_JOCKEYS_SQL
     assert "MAX(s.flat_prize_money_yen)" in TOP_JOCKEYS_SQL

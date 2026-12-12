@@ -19,6 +19,21 @@ from jvdata_bridge_mcp.database import JvDataDatabase, quote_identifier
 
 RowData = dict[str, object]
 
+_FALLBACK_RELATION_DESCRIPTIONS: dict[tuple[str, str], str] = {
+    ("jv_mart", "weather_track"): (
+        "天候・馬場状態変更履歴: 1行=1開催日のWEレコード発表時刻付き天候・芝/ダート馬場状態変更"
+    ),
+}
+
+
+def _clean_relation_description(schema: str, relation: str, raw_description: object) -> str:
+    """文字化け・欠損したpg_descriptionをクリーンな日本語説明へ補う。"""
+
+    desc = str(raw_description or "").strip()
+    if not desc or "???" in desc:
+        return _FALLBACK_RELATION_DESCRIPTIONS.get((schema, relation), desc)
+    return desc
+
 
 class JvDataUnsafeQueryError(ValueError):
     """無条件の重い走査またはallowlist外クエリを拒否した場合に送出する。"""
@@ -486,7 +501,17 @@ class JvDataSqlGateway:
                 {"schemas": tuple(sorted(self.allowed_schemas))},
             )
             rows = result.mappings().all()
-        return [dict(row) for row in rows]
+        return [
+            {
+                **row,
+                "description": _clean_relation_description(
+                    str(row.get("table_schema") or ""),
+                    str(row.get("relation_name") or ""),
+                    row.get("description"),
+                ),
+            }
+            for row in rows
+        ]
 
     async def _resolve_relation(self, table_name: str) -> tuple[str, str]:
         """schema付きまたは一意なrelation名を許可schema内で解決する。"""
@@ -589,11 +614,20 @@ class JvDataSqlGateway:
             foreign_keys = (await connection.execute(foreign_statement, parameters)).mappings().all()
             indexes = (await connection.execute(index_statement, parameters)).mappings().all()
         if not columns:
+            available = [
+                f"{row['table_schema']}.{row['relation_name']}"
+                for row in await self.list_tables()
+                if str(row.get("relation_name")) == relation and str(row.get("table_schema")) != schema
+            ]
+            if available:
+                raise JvDataUnsafeQueryError(
+                    f"relation was not found: {schema}.{relation} (available as {', '.join(available)})"
+                )
             raise JvDataUnsafeQueryError(f"relation was not found: {schema}.{relation}")
         return {
             "table_schema": schema,
             "relation_name": relation,
-            "description": str(columns[0].get("table_description") or ""),
+            "description": _clean_relation_description(schema, relation, columns[0].get("table_description")),
             "columns": [dict(row) for row in columns],
             "primary_key": [str(value) for value in primary_key],
             "foreign_keys": [dict(row) for row in foreign_keys],
