@@ -1,4 +1,4 @@
-"""血統（父・母・母父）と距離適性の傾向を直接SQLで集計するMCPツール。"""
+"""血統（父・母・母父・ニックス・5代クロス・系統）と距離適性の傾向を直接SQLで集計するMCPツール。"""
 
 from __future__ import annotations
 
@@ -11,6 +11,12 @@ from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._race_boundary import before_target_race_sql
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
 from jvdata_bridge_mcp.tools._text import clean_whitespace
+from jvdata_bridge_mcp.tools.bloodline._lineage import analyze_runners_5gen_and_lineage, shrink_hierarchical_rate
+from jvdata_bridge_mcp.tools.bloodline._pedigree_data import (
+    ancestor_by_relation,
+    clean_breeding_id,
+    unpack_pedigree,
+)
 
 RaceCode = Annotated[str, Field(description="対象レースを識別する16桁のレースコード")]
 GroundFilter = Annotated[
@@ -28,6 +34,8 @@ class BloodlineDistanceBiasItem(BaseModel):
     horse_name: str | None = Field(default=None, description="馬名")
     ancestor_name: str | None = Field(default=None, description="祖先名")
     ancestor_breeding_id: str | None = None
+    ancestor_sub_system: str | None = Field(default=None, description="祖先の小系統（種牡馬の場合）")
+    ancestor_major_system: str | None = Field(default=None, description="祖先の大系統（種牡馬の場合）")
     family_scope: str = "unknown"
     target_excluded: bool = True
     sample_horses: int = 0
@@ -55,12 +63,41 @@ class BloodlineDistanceBiasItem(BaseModel):
     average_finish_position: float | None = Field(default=None, description="平均着順")
 
 
+class RunnerPedigreeSummary(BaseModel):
+    """出走馬ごとの父系・母父系統、5代クロス構造、父×母父大系統ニックス要約。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    horse_number: int | None = Field(default=None, description="馬番")
+    horse_id: str = Field(description="競走馬ID")
+    horse_name: str | None = Field(default=None, description="馬名")
+    sire_name: str | None = Field(default=None, description="父馬名")
+    sire_sub_system: str | None = Field(default=None, description="父の小系統")
+    sire_major_system: str | None = Field(default=None, description="父の大系統")
+    dam_sire_name: str | None = Field(default=None, description="母父名（BMS）")
+    bms_sub_system: str | None = Field(default=None, description="母父の小系統")
+    bms_major_system: str | None = Field(default=None, description="母父の大系統")
+    inbreeding_3gen: list[str] = Field(default_factory=list, description="3代以内インブリード")
+    inbreeding_5gen: list[str] = Field(default_factory=list, description="5代以内の最小共通祖先クロス")
+    full_sibling_crosses: list[str] = Field(default_factory=list, description="全きょうだいクロス")
+    inbreeding_coefficient_5gen: float = Field(default=0.0, description="5代近交係数")
+    mating_structure: str = Field(default="outcross", description="配合構造（緊張と緩和）")
+    nick_starts: int = Field(default=0, description="父×母父大系統ニックスの同条件出走数（対象馬除外）")
+    nick_top3: int = Field(default=0, description="父×母父大系統ニックスの同条件3着以内数")
+    nick_shrunk_top3_rate: float | None = Field(default=None, description="階層縮小ニックス複勝率（0〜1）")
+    nick_lift: float | None = Field(default=None, description="父基準とのニックス複勝率差分")
+
+
 class BloodlineDistanceBiasOutput(BaseModel):
-    """対象出走馬の血統祖先と距離別成績。"""
+    """対象出走馬の血統祖先距離別成績および出走馬別5代配合・系統・ニックス要約。"""
 
     result_policy: str = "complete_official_or_provisional; provisional_can_be_revised"
 
     biases: list[BloodlineDistanceBiasItem] = Field(description="血統祖先の距離別成績")
+    runner_pedigrees: list[RunnerPedigreeSummary] = Field(
+        default_factory=list,
+        description="出走馬別の父系・母父系統、5代クロス構造、父×母父大系統ニックス要約",
+    )
 
 
 _TARGET_SQL = """
@@ -135,35 +172,39 @@ def build_bloodline_distance_bias_tool(database: JvDataDatabase) -> Callable[...
         ground: GroundFilter = "",
         first_stored_run_only: bool = False,
     ) -> BloodlineDistanceBiasOutput:
-        """対象レースの血統と距離適性の傾向を分析する。
+        """対象レースの血統（父・母・母父・5代クロス・系統・ニックス）と距離適性の傾向を分析する。
 
-        父産駒・母父産駒（BMS）・同母馬の実出走を集計し、対象馬自身を除く。
+        父産駒・母父産駒（BMS）・同母馬・父×母父大系統ニックスの実出走を集計し、対象馬自身を除く。
         同走路・指定距離範囲、年齢・馬場・保存履歴の初走に絞れる。
         first_stored_run_onlyは生涯初出走や新馬戦の保証ではない。
-        縮小率は同走路距離の基準率へ20走分縮小した記述値で、個体の能力や勝率ではない。
+        縮小率は同走路距離の基準率へ20走分（ニックスは父縮小率へ15走分）縮小した記述値で、
+        個体の能力や勝率ではない。
 
         Args:
             race_code: 対象レースのレースコード。
 
         Returns:
-            血統祖先・距離別の成績。
+            血統祖先・距離別の成績および出走馬別5代配合・系統・ニックス要約。
         """
 
         if not 0 <= distance_tolerance <= 2000:
             raise ValueError("distance_tolerance must be between 0 and 2000")
         cards = await fetch_rows(database, _TARGET_SQL, {"race_code": race_code}, disable_jit=True)
         if not cards:
-            return BloodlineDistanceBiasOutput(biases=[])
+            return BloodlineDistanceBiasOutput(biases=[], runner_pedigrees=[])
         parents = await fetch_rows(
             database, _PARENT_SQL, {"horse_ids": [c["horse_id"] for c in cards]}, disable_jit=True
         )
         pedigrees = {str(p["horse_id"]): p["pedigree_three_generations"] for p in parents}
+        unpacked_by_hid = {str(c["horse_id"]): unpack_pedigree(pedigrees.get(str(c["horse_id"]))) for c in cards}
+
         families: dict[str, dict[str, object]] = {}
         role_slots = (
             (0, "sire", "sire_offspring"),
             (1, "dam", "maternal_siblings"),
             (4, "bms", "bms_offspring"),
         )
+        sire_ids_in_race: set[str] = set()
         for c in cards:
             pedigree = pedigrees.get(str(c["horse_id"])) or []
             for index, relation, scope in role_slots:
@@ -173,6 +214,8 @@ def build_bloodline_distance_bias_tool(database: JvDataDatabase) -> Callable[...
                 ancestor_id = str(ancestor.get("f018_a") or "").strip()
                 if not ancestor_id or ancestor_id == "0000000000":
                     continue
+                if relation == "sire":
+                    sire_ids_in_race.add(ancestor_id)
                 family_key = f"{c['horse_id']}:{relation}:{ancestor_id}"
                 families[family_key] = dict(
                     horse_number=c["horse_number"],
@@ -195,13 +238,33 @@ def build_bloodline_distance_bias_tool(database: JvDataDatabase) -> Callable[...
                     sample_horses=0,
                 )
         if not families:
-            return BloodlineDistanceBiasOutput(biases=[])
+            return BloodlineDistanceBiasOutput(biases=[], runner_pedigrees=[])
         relatives = await fetch_rows(
             database,
             _RELATIVE_SQL,
             {"ancestor_ids": list({r["ancestor_breeding_id"] for r in families.values()})},
             disable_jit=True,
         )
+
+        extra_bms_ids = {
+            bms_id
+            for rel in relatives
+            if clean_breeding_id(rel.get("sire_id")) in sire_ids_in_race
+            and (bms_id := clean_breeding_id(rel.get("bms_id"))) is not None
+        }
+        _, summary_by_hid, lineages = await analyze_runners_5gen_and_lineage(
+            database,
+            unpacked_by_hid,
+            extra_stallion_ids=extra_bms_ids,
+        )
+
+        for family in families.values():
+            anc_id = clean_breeding_id(family.get("ancestor_breeding_id"))
+            lin = lineages.get(anc_id) if anc_id else None
+            if lin:
+                family["ancestor_sub_system"] = lin.sub_system_name
+                family["ancestor_major_system"] = lin.major_system_name
+
         links = []
         scope_to_key = {
             "sire_offspring": "sire_id",
@@ -216,6 +279,30 @@ def build_bloodline_distance_bias_tool(database: JvDataDatabase) -> Callable[...
                     and relative["horse_id"] != family["horse_id"]
                 ):
                     links.append({"family_key": key, "horse_id": relative["horse_id"]})
+
+        nick_key_by_hid: dict[str, str] = {}
+        if lineages:
+            for c in cards:
+                hid = str(c["horse_id"])
+                unpacked = unpacked_by_hid.get(hid, [])
+                sire = ancestor_by_relation(unpacked, "sire")
+                bms = ancestor_by_relation(unpacked, "dam_sire")
+                sid = clean_breeding_id(sire.get("ancestor_breeding_id")) if sire else None
+                bid = clean_breeding_id(bms.get("ancestor_breeding_id")) if bms else None
+                bms_lin = lineages.get(bid) if bid else None
+                bms_major = bms_lin.major_system_code if bms_lin else None
+                if not sid or not bms_major:
+                    continue
+                nick_key = f"{hid}:nick:{sid}:{bms_major}"
+                nick_key_by_hid[hid] = nick_key
+                for relative in relatives:
+                    if relative["horse_id"] == hid or clean_breeding_id(relative.get("sire_id")) != sid:
+                        continue
+                    rel_bid = clean_breeding_id(relative.get("bms_id"))
+                    rel_bms_lin = lineages.get(rel_bid) if rel_bid else None
+                    if rel_bms_lin and rel_bms_lin.major_system_code == bms_major:
+                        links.append({"family_key": nick_key, "horse_id": relative["horse_id"]})
+
         first = next(iter(families.values()))
         parameters = {
             "race_code": race_code,
@@ -230,9 +317,14 @@ def build_bloodline_distance_bias_tool(database: JvDataDatabase) -> Callable[...
             "relative_horse_ids": list({link["horse_id"] for link in links}),
         }
         statistics = await fetch_rows(database, _SQL, parameters, disable_jit=True) if links else []
+        nick_stats: dict[str, dict[str, object]] = {}
         for row in statistics:
             key = str(row.pop("family_key"))
-            families[key].update(row)
+            if key in families:
+                families[key].update(row)
+            else:
+                nick_stats[key] = dict(row)
+
         baseline = await fetch_rows(database, _BASELINE_SQL, parameters, disable_jit=True)
         reference = baseline[0].get("rate") if baseline else None
         raw_ref_top3 = baseline[0].get("top3_rate") if baseline else None
@@ -253,6 +345,61 @@ def build_bloodline_distance_bias_tool(database: JvDataDatabase) -> Callable[...
             family["shrunk_top3_rate"] = (
                 round((top3 + 20 * float(reference_top3)) / (n + 20), 4) if n and reference_top3 is not None else None
             )
-        return BloodlineDistanceBiasOutput(biases=list(families.values()))
+
+        runner_pedigrees: list[RunnerPedigreeSummary] = []
+        for c in cards:
+            hid = str(c["horse_id"])
+            unpacked = unpacked_by_hid.get(hid, [])
+            ped_summary = summary_by_hid[hid]
+            sire = ancestor_by_relation(unpacked, "sire")
+            bms = ancestor_by_relation(unpacked, "dam_sire")
+            sid = clean_breeding_id(sire.get("ancestor_breeding_id")) if sire else None
+            bid = clean_breeding_id(bms.get("ancestor_breeding_id")) if bms else None
+            sire_lin = lineages.get(sid) if sid else None
+            bms_lin = lineages.get(bid) if bid else None
+            sire_family = families.get(f"{hid}:sire:{sid}") if sid else None
+            sire_shrunk_top3 = (
+                float(sire_family["shrunk_top3_rate"])
+                if sire_family and sire_family.get("shrunk_top3_rate") is not None
+                else None
+            )
+            n_row = nick_stats.get(nick_key_by_hid.get(hid, ""), {})
+            n_starts = int(n_row.get("starts") or 0)
+            n_top3 = int(n_row.get("top3_finishes") or 0)
+            _, n_shrunk_top3 = shrink_hierarchical_rate(
+                n_top3,
+                n_starts,
+                sire_shrunk_top3 if sire_shrunk_top3 is not None else reference_top3,
+                prior_starts=15,
+            )
+            nick_lift = (
+                round(n_shrunk_top3 - sire_shrunk_top3, 4)
+                if n_shrunk_top3 is not None and sire_shrunk_top3 is not None
+                else None
+            )
+            runner_pedigrees.append(
+                RunnerPedigreeSummary(
+                    horse_number=int(c["horse_number"]) if c.get("horse_number") is not None else None,
+                    horse_id=hid,
+                    horse_name=clean_whitespace(c.get("horse_name")),
+                    sire_name=str(sire["ancestor_name"]) if sire and sire.get("ancestor_name") else None,
+                    sire_sub_system=sire_lin.sub_system_name if sire_lin else None,
+                    sire_major_system=sire_lin.major_system_name if sire_lin else None,
+                    dam_sire_name=str(bms["ancestor_name"]) if bms and bms.get("ancestor_name") else None,
+                    bms_sub_system=bms_lin.sub_system_name if bms_lin else None,
+                    bms_major_system=bms_lin.major_system_name if bms_lin else None,
+                    inbreeding_3gen=ped_summary.inbreeding_3gen,
+                    inbreeding_5gen=ped_summary.inbreeding_5gen,
+                    full_sibling_crosses=ped_summary.full_sibling_crosses,
+                    inbreeding_coefficient_5gen=ped_summary.inbreeding_coefficient_5gen,
+                    mating_structure=ped_summary.mating_structure,
+                    nick_starts=n_starts,
+                    nick_top3=n_top3,
+                    nick_shrunk_top3_rate=n_shrunk_top3,
+                    nick_lift=nick_lift,
+                )
+            )
+
+        return BloodlineDistanceBiasOutput(biases=list(families.values()), runner_pedigrees=runner_pedigrees)
 
     return bloodline_distance_bias
