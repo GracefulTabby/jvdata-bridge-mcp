@@ -12,7 +12,7 @@
 | モデル準備 | 未発走の対象について、対象日・モデル版に一致する速度行の被覆、モデル資産の状態、文書化された適用域を確認する。 |
 | 現在収録 | 現在DBに収録された基本情報・原票の値。対象レース以前への履歴再集計や時刻による足切りはしない。現在の実世界や当日速報まで同期済みであることは保証しない。 |
 | レース前実績 | 対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。 |
-| レース指定可 | race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬・騎手・コースは現在までの完了実績、調教師2本は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。 |
+| レース指定可 | race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬の履歴/実績・騎手・コース・調教師距離適性は現在までの完了実績、馬比較は馬マスターの現在収録値、調教師平地成績は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。 |
 | モデル前日 | 対象開催日より厳密に前の確定・完全な実績を使い、同日別レースを除く。線形SQLの履歴上限は対象開催日で、JSON特徴量には現在日による制限もある。学習時の集計範囲を維持し、当時の発表版・取得時刻は復元しない。 |
 | 調教21日 | 対象開催日−21日を下限に、対象レースと現在時刻より前の品質有効な調教を取得。同じ日付の調教は実施時刻が分かるものだけを採用し、時刻不明を朝の調教と推測しない。21日間は現在日ではなく対象開催日から数える。 |
 | 検索条件 | 入力のrace_date・yearなどで検索範囲を決める。無指定は全収録日付。upcoming_only=trueかつrace_date省略なら日本時間の今日に限定し、発走予定時刻 > 分析時刻で絞る。 |
@@ -30,51 +30,51 @@
 
 | # | ツール | 目的 | 日付基準 | 入力名（必須は*） | 主な出力 |
 |---:|---|---|---|---|---|
-| 1 | [`race_summary`](#race_summary) | 開催条件と発走予定を確認する | 現在収録 | `race_code`* | レース名・開催日・発走予定・場・距離・走路・登録頭数・グレード |
-| 2 | [`entries_list`](#entries_list) | 基本出馬表を取得する | 現在収録 | `race_code`* | 全馬の馬番・枠・ID・馬名・性齢・騎手・調教師・斤量と取得方針 |
-| 3 | [`track_condition_summary`](#track_condition_summary) | 現在の天候・芝馬場・ダート馬場を確認する | 現在観測 | `race_code`* | conditions: 条件コード/名称・観測日・発表時刻・項目別出典・欠測状態 |
-| 4 | [`search_races`](#search_races) | 候補レースを検索する | 検索条件 | `grade`, `limit`, `race_name`, `racecourse_name`, `year`, `race_date`, `upcoming_only` | races: コード・日付・発走予定・場・条件・距離・登録頭数等 |
-| 5 | [`get_race_results`](#get_race_results) | 結果または全頭台帳を取得する | 結果参照 | `race_code`, `race_name`, `year`, `include_all_entries`, `result_scope` | results: 着順・時計・最終単勝オッズ/人気・結果段階・出走状態、件数/省略情報 |
-| 6 | [`get_graded_races`](#get_graded_races) | 重賞候補を検索する | 検索条件 | `grade`, `limit`, `racecourse_name`, `year`, `race_date`, `upcoming_only` | races: 重賞コード・開催日・発走予定・グレード・場・距離等 |
-| 7 | [`race_evidence_collector`](#race_evidence_collector) | レース後の着順・時計・ラップと状態をまとめて取得する | 結果参照 | `race_code`*, `result_scope` | lapsとitems: 着順の原文/数値・時計・差・上がり・通過順・人気・状態等 |
-| 8 | [`analyze_similar_races`](#analyze_similar_races) | 対象と条件が近い過去レースを探す | レース前実績 | `race_code`*, `limit`, `max_entry_difference`, `same_distance`, `same_grade`, `same_track_condition`, `same_weather` | races: 類似競走の条件・頭数差・天候馬場等 |
-| 9 | [`race_recent_form_facts`](#race_recent_form_facts) | 全出走馬の近走と条件一致履歴を取得する | レース前実績 | `race_code`*, `recent_runs`, `condition_runs` | runs/condition_runs: 着順・時計・ラップ・通過順・クラス・出典・Fact ID・履歴被覆 |
-| 10 | [`race_opponent_class_facts`](#race_opponent_class_facts) | 過去の相手関係とクラスを確認する | レース前実績 | `race_code`*, `recent_runs` | items: 過去走、同走上位馬/今回同走馬、相手の対象前実績・完全速報状態 |
+| 1 | [`race_summary`](#race_summary) | 開催条件と発走予定を確認する | 現在収録 | `race_code`* | レース番号・名称/副題・開催日・発走予定・場・条件クラス/年齢/斤量種別/牝限・距離・走路/回り/コース区分・登録頭数・グレード |
+| 2 | [`entries_list`](#entries_list) | 基本出馬表を取得する | 現在収録 | `race_code`* | 全馬の馬番・枠・ID・馬名・性齢・所属・騎手・見習減量・調教師・馬主・斤量と取得方針 |
+| 3 | [`track_condition_summary`](#track_condition_summary) | 現在の天候・芝馬場・ダート馬場を確認する | 現在観測 | `race_code`* | race_code・対象走路と適用馬場状態、conditions: 天候/芝/ダートのコード・名称・観測日・発表時刻・項目別出典・欠測状態 |
+| 4 | [`search_races`](#search_races) | 候補レースを検索する | 検索条件 | `grade`, `limit`, `race_name`, `racecourse_name`, `year`, `race_date`, `upcoming_only` | races: コード・日付・発走予定・場・レース番号・名称・条件クラス/年齢/斤量種別・距離・走路・登録頭数・グレード |
+| 5 | [`get_race_results`](#get_race_results) | レース結果・公式払戻または全頭台帳を取得する | 結果参照 | `race_code`, `race_name`, `year`, `include_all_entries`, `result_scope` | results: 着順・騎手/調教師・馬体重・時計/着差・通過順・脚質・最終単勝オッズ/人気・結果段階・出走状態、payouts: 公式払戻、件数/省略情報 |
+| 6 | [`get_graded_races`](#get_graded_races) | 重賞候補を検索する | 検索条件 | `grade`, `limit`, `racecourse_name`, `year`, `race_date`, `upcoming_only` | races: 重賞コード・開催日・発走予定・グレード・場・レース番号・名称/副題・年齢/斤量条件・距離・走路・登録頭数 |
+| 7 | [`race_evidence_collector`](#race_evidence_collector) | レース後の着順・時計・ラップ・公式払戻と状態をまとめて取得する | 結果参照 | `race_code`*, `result_scope` | レース条件/天候馬場、laps（前半/後半3F・ペースバランス付き）、items（着順・騎手・馬体重・時計・差・上がり・通過順・脚質・人気・状態）、payouts |
+| 8 | [`analyze_similar_races`](#analyze_similar_races) | 対象と条件が近い過去レースを探す | レース前実績 | `race_code`*, `limit`, `max_entry_difference`, `same_distance`, `same_grade`, `same_class`, `same_track_condition`, `same_weather` | summary（平均勝ち時計・前後半3F・勝ち馬脚質/枠ゾーン集計）とraces（類似競走の条件・頭数差・天候馬場・ラップ・勝ち馬情報） |
+| 9 | [`race_recent_form_facts`](#race_recent_form_facts) | 全出走馬の近走と条件一致履歴を取得する | レース前実績 | `race_code`*, `recent_runs`, `condition_runs` | runs/condition_runs: 場・着順・馬体重増減・時計/着差・前後半3F・上がり・通過順・クラス・出典・Fact ID・履歴被覆 |
+| 10 | [`race_opponent_class_facts`](#race_opponent_class_facts) | 過去の相手関係とクラスを確認する | レース前実績 | `race_code`*, `recent_runs` | items: 過去走、同走上位馬（対象レース前の後続勝利数付き）/今回同走馬、相手の対象前実績・完全速報状態 |
 | 11 | [`race_condition_change_facts`](#race_condition_change_facts) | 前走からの条件変化と全経歴を確認する | レース前実績 | `race_code`*, `recent_runs` | items: 今回条件・前走・距離/材質/場/クラス/騎手/斤量差・間隔・全経歴集計 |
-| 12 | [`race_forecast_context`](#race_forecast_context) | 独立した馬評価の材料を一括取得する入口 | 複合 | `race_code`*, `sections`, `include_position_branches`, `training_history_limit`, `observations`, `condition_history_limit`, `course_profile_options` | 共通事実、boundary、現在出走変更、当日騎手成績、馬体重、WF、観測被覆・経過時間、モデル準備状態 |
-| 13 | [`search_horses`](#search_horses) | 馬名から競走馬を探す | 現在収録 | `horse_name`*, `limit` | horses: ID・馬名・性別・生年月日・所属・馬主/生産者・賞金等 |
-| 14 | [`get_horse_details`](#get_horse_details) | 競走馬のプロフィールと累計情報を確認する | 現在収録 | `horse_name`, `ketto_toroku_bango` | horses: 登録状態・所属・所有/生産・賞金・脚質累計等 |
-| 15 | [`compare_horses`](#compare_horses) | 複数の馬のプロフィール・累計を比較する | 現在収録 | `horse_names`* | horses: 指定順のプロフィール・賞金・登録出走数・脚質累計 |
-| 16 | [`analyze_horse_race_history`](#analyze_horse_race_history) | 馬の完了した過去走を新しい順で取得する | レース指定可 | `horse_name`, `ketto_toroku_bango`, `limit`, `race_code`, `result_scope` | history: 日付・条件・着順・時計・過去の最終単勝オッズ/人気・脚質・結果段階、boundary |
-| 17 | [`analyze_horse_performance`](#analyze_horse_performance) | 馬の出走・勝利・3着内などを集計する | レース指定可 | `horse_name`, `ketto_toroku_bango`, `race_code`, `result_scope` | performances: 出走数・勝数・3着内数・平均着順/人気/上がり・根拠期間・速報数、boundary |
-| 18 | [`odds_table`](#odds_table) | 全8券種の発走前オッズと取得状況を読む | 現在観測 | `race_code`*, `bet_type`*, `combinations`, `limit`, `model_probabilities` | items: 組合せ・オッズ/幅・状態、発表時刻・出典・source_timing・頭数被覆・欠測・省略 |
+| 12 | [`race_forecast_context`](#race_forecast_context) | 独立した馬評価の材料を一括取得する入口 | 複合 | `race_code`*, `sections`, `include_position_branches`, `training_history_limit`, `observations`, `condition_history_limit`, `course_profile_options`, `detail_level` | 共通事実（detail_level対応）、boundary、現在出走変更、当日騎手成績、馬体重、WF、観測被覆・経過時間、欠損馬一覧付きモデル準備状態 |
+| 13 | [`search_horses`](#search_horses) | 馬名から競走馬を探す | 現在収録 | `horse_name`*, `limit` | horses: ID・馬名・性別・生年月日・現役/抹消状態・父/母/母父名・所属・調教師・馬主/生産者・賞金等 |
+| 14 | [`get_horse_details`](#get_horse_details) | 競走馬のプロフィールと累計情報を確認する | 現在収録 | `horse_name`, `ketto_toroku_bango` | horses: 登録状態・父/母/母父名・所属・調教師・所有/生産・賞金・脚質累計等 |
+| 15 | [`compare_horses`](#compare_horses) | 複数の馬のプロフィール・累計を比較する | レース指定可 | `horse_names`*, `race_code` | horses: 指定順のプロフィール・父/母父名・賞金・登録出走数・脚質累計、race_code指定時は対象レース前の出走/勝利/3着内/賞金/脚質集計とboundary |
+| 16 | [`analyze_horse_race_history`](#analyze_horse_race_history) | 馬の完了した過去走を新しい順で取得する | レース指定可 | `horse_name`, `ketto_toroku_bango`, `limit`, `race_code`, `result_scope` | history: 日付・場・条件クラス・距離/走路/馬場状態・着順・騎手/斤量/馬体重・時計/着差・前後半3F/上がり・通過順・過去の最終単勝オッズ/人気・脚質・結果段階、boundary |
+| 17 | [`analyze_horse_performance`](#analyze_horse_performance) | 馬の出走・勝利・3着内などを集計する | レース指定可 | `horse_name`, `ketto_toroku_bango`, `race_code`, `result_scope` | performances: 出走/勝数/2着/3着・勝率/連対率/複勝率・芝/ダート別成績・平均着順/人気/上がり・根拠期間・速報数、boundary |
+| 18 | [`odds_table`](#odds_table) | 全8券種の発走前オッズと取得状況を読む | 現在観測 | `race_code`*, `bet_type`*, `combinations`, `limit`, `model_probabilities` | items: 組合せ・馬名・オッズ/幅・単勝市場支持率・状態、総オーバーラウンド・発表時刻・出典・source_timing・頭数被覆・欠測・省略 |
 | 19 | [`get_jockey_profile`](#get_jockey_profile) | 騎手の登録プロフィールを確認する | 現在収録 | `jockey_code`, `jockey_name` | profiles: 名称・資格・見習減量・所属・現役状態・免許/抹消日等 |
-| 20 | [`get_jockey_stats`](#get_jockey_stats) | 騎手の条件別成績を実出走から集計する | レース指定可 | `jockey_code`*, `distance_max`, `distance_min`, `is_graded`, `racecourse_name`, `track_type`, `period`, `race_code` | statistics: 出走・勝利・3着内・賞金・未完走・完全速報数・根拠期間、boundary |
-| 21 | [`get_top_jockeys`](#get_top_jockeys) | 騎手の累計ランキングを取得する | 現在収録 | `limit`, `sort_by`, `min_starts` | rankings: 出走・勝利・3着内・生の勝率・平地賞金 |
-| 22 | [`jockey_recent_form`](#jockey_recent_form) | 対象騎手の対象レース前の近況を読む | レース前実績 | `jockey_code`*, `race_code`* | form: 直近最大30騎乗の着順・人気・脚質・完走/異常・速報状態、actual_count |
-| 23 | [`race_pace_running_styles`](#race_pace_running_styles) | 出走各馬の脚質と位置変化を整理する | レース前実績 | `race_code`* | items: 主脚質・前走脚質・得意距離区分・位置変化・脚質別成績 |
-| 24 | [`race_pace_identify_beneficiaries`](#race_pace_identify_beneficiaries) | 脚質別に展開を検討する候補を整理する | レース前実績 | `race_code`* | closers/front_runners、騎手位置相関の候補、脚質不明馬 |
-| 25 | [`race_pace_jockey_tactics`](#race_pace_jockey_tactics) | 騎手の過去の前方/後方騎乗と位置を集計する | レース前実績 | `race_code`*, `reference_races` | tactics: 参照数・前方/後方騎乗数・平均1角位置・平均着順 |
+| 20 | [`get_jockey_stats`](#get_jockey_stats) | 騎手の条件別成績を実出走から集計する | レース指定可 | `jockey_code`*, `distance_max`, `distance_min`, `is_graded`, `racecourse_name`, `track_type`, `period`, `race_code` | statistics: 出走・勝利・3着内・勝率/複勝率・賞金・未完走・完全速報数・根拠期間、boundary |
+| 21 | [`get_top_jockeys`](#get_top_jockeys) | 騎手の累計ランキングを取得する | 現在収録 | `limit`, `sort_by`, `min_starts`, `period`, `active_only` | period、rankings: 出走・勝利・3着内・勝率/複勝率・平地賞金 |
+| 22 | [`jockey_recent_form`](#jockey_recent_form) | 対象騎手の対象レース前の近況を読む | レース前実績 | `jockey_code`*, `race_code`*, `limit` | summary（出走/勝利/3着内・勝率/複勝率・平均人気/着順）とform（直近最大30騎乗の場・距離・馬名・着順・人気・脚質・完走/異常・速報状態） |
+| 23 | [`race_pace_running_styles`](#race_pace_running_styles) | 出走各馬の脚質と位置変化を整理する | レース前実績 | `race_code`* | style_summary（脚質別頭数・直近5走逃げ経験頭数）とitems（主脚質・前走脚質・直近5走逃げ回数・得意距離区分・位置変化・脚質別成績） |
+| 24 | [`race_pace_identify_beneficiaries`](#race_pace_identify_beneficiaries) | 脚質別に展開を検討する候補を整理する | レース前実績 | `race_code`* | pace_outlook（先行勢頭数・単騎逃げ候補・想定ペース圧）、front_runners/stalkers/closers、騎手位置相関の候補、脚質不明馬 |
+| 25 | [`race_pace_jockey_tactics`](#race_pace_jockey_tactics) | 騎手の過去の前方/後方騎乗と位置を集計する | レース前実績 | `race_code`*, `reference_races` | tactics: 馬番・馬名・騎手（JC変更有無）・参照数・前方/後方騎乗数と率・平均1角/4角位置・平均着順 |
 | 26 | [`race_pace_course_profile`](#race_pace_course_profile) | 同コース・同距離の序盤/終盤時計を集計する | レース前実績 | `race_code`*, `lookback_days`, `ground`, `grade_code`, `condition_code`, `horse_age`, `history_start_date`, `include_matched_reference`, `use_current_configuration` | profiles/matched_profiles、件数・平均/ばらつき・有効N・根拠期間・条件/コース世代情報 |
-| 27 | [`prediction_model_status`](#prediction_model_status) | 予測モデル4ツールの必要データ・不足理由・適用域を確認する | モデル準備 | `race_code`* | 速度行の被覆、モデル資産の出所・状態、4ツールの必要データ・適用域・不足理由 |
-| 28 | [`get_horse_feature_matrix`](#get_horse_feature_matrix) | 出走各馬のモデル特徴量を取得する | モデル前日 | `race_code`* | features: 馬別の指標・履歴被覆。採用済みJSONではability_features・model_provenanceも返す |
+| 27 | [`prediction_model_status`](#prediction_model_status) | 予測モデル4ツールの必要データ・不足理由・適用域を確認する | モデル準備 | `race_code`* | 速度行の被覆と欠損馬一覧（馬番・馬名・馬ID）、モデル資産の出所・状態、4ツールの必要データ・適用域・不足理由 |
+| 28 | [`get_horse_feature_matrix`](#get_horse_feature_matrix) | 出走各馬のモデル特徴量を取得する | モデル前日 | `race_code`*, `allow_partial_speed` | features: 馬別の指標（速度欠損時はnull）・履歴被覆。採用済みJSONではability_features・model_provenanceも返す |
 | 29 | [`simulate_race_scenarios`](#simulate_race_scenarios) | ペース指標とコーナー位置のシナリオを計算する | モデル前日 | `race_code`* | scenarios、各馬の序盤/4角位置分布、先頭/前2頭固定分岐、未較正/適用域 |
 | 30 | [`predict_race_probabilities`](#predict_race_probabilities) | 出走各馬の勝率・着順周辺確率・組合せ確率を返す | モデル前日 | `race_code`*, `combinations` | 勝率・2着内・3着内、モデル由来の組合せ確率、正規化確認、較正・出走変更の出典 |
-| 31 | [`get_composite_analysis`](#get_composite_analysis) | 11指標を重み付けして総合比較する | モデル前日 | `race_code`*, `aptitude_weight`, `recent_form_weight`, `distance_aptitude_weight`, `course_aptitude_weight`, `closing_weight`, `time_quality_weight`, `historical_market_weight`, `jockey_form_weight`, `trainer_form_weight`, `horse_jockey_form_weight`, `speed_quality_weight` | horses: 各指標・市場あり/市場なし総合点・過去市場寄与・履歴信頼度 |
-| 32 | [`bloodline_scoreboard`](#bloodline_scoreboard) | 出走各馬の父母と血統の収録状況を一覧する | 現在収録 | `race_code`*, `limit` | scoreboard: 父母名・祖先件数・第1世代件数・異なる祖先数 |
-| 33 | [`bloodline_fetch_pedigree`](#bloodline_fetch_pedigree) | 対象馬の血統表を取得する | 現在収録 | `horse_number`*, `race_code`* | pedigrees: 祖先名・世代・父母側・祖先との関係コード |
-| 34 | [`bloodline_distance_bias`](#bloodline_distance_bias) | 父産駒・同母馬の距離帯成績を確認する | レース前実績 | `race_code`*, `distance_tolerance`, `horse_age`, `ground`, `first_stored_run_only` | biases: 家族集団・標本数・出走/勝利/3着内・生/縮小勝率・根拠期間 |
-| 35 | [`bloodline_form_profile`](#bloodline_form_profile) | 対象馬の血統と近走を併記する | レース前実績 | `horse_number`*, `race_code`* | profiles: 第2世代までの祖先と直近最大5走の着順・距離・上がり・速報状態 |
-| 36 | [`course_advantage_analyzer`](#course_advantage_analyzer) | 指定コース条件の完了成績を集計する | レース指定可 | `racecourse_code`*, `distance`*, `race_code`, `track_code` | advantages: レース数・出走/勝利/3着内・平均着順/単勝オッズ、boundary |
-| 37 | [`course_distance_insight`](#course_distance_insight) | 指定コース・距離の時計と頭数を集計する | レース指定可 | `racecourse_code`*, `distance`*, `track_code`, `race_code` | insights: レース数・序盤/終盤平均時計・平均頭数・根拠期間、boundary |
-| 38 | [`course_frame_style_stats`](#course_frame_style_stats) | 同コース条件の枠・脚質成績を過去日と今日に分けて確認する | レース前実績 | `race_code`* | historical_stats/today_stats: 枠/脚質別成績・速報/確定件数、参照期間・各レース数・今日の根拠コード |
-| 39 | [`race_training_evaluation`](#race_training_evaluation) | 出走各馬の調教時計を自己内比較する | 調教21日 | `race_code`* | items: 馬別ランク・拠点・比較可能件数・欠測理由・状態推論の範囲 |
-| 40 | [`training_condition_summary`](#training_condition_summary) | 出走馬全体の調教比較スコアを要約する | 調教21日 | `race_code`*, `limit` | 平均/最高/最低・スコア帯分布・上位/下位候補・抽出規則・スコアの意味 |
-| 41 | [`training_entry_detail`](#training_entry_detail) | 1頭または全頭の調教詳細を確認する | 調教21日 | `horse_number`, `race_code`, `all_horses`, `history_limit` | 履歴・区間時計・最良時計・拠点/コース・自己内比較・有効件数・欠測、全頭時items |
-| 42 | [`training_intensity_analysis`](#training_intensity_analysis) | 調教本数と時計強度を整理する | 調教21日 | `race_code`* | items: 馬別本数・強度スコア/ラベル、score_semantics |
-| 43 | [`analyze_trainer_performance`](#analyze_trainer_performance) | 調教師の平地成績を取得する | レース指定可 | `trainer_code`*, `period`, `race_code` | performances: プロフィール・出走/勝利/3着内・賞金・速報数、集計範囲/period/boundary |
-| 44 | [`compare_race_trainers`](#compare_race_trainers) | 対象出走馬の調教師の実績を比較する | レース前実績 | `race_code`* | trainers: 調教師別の出走・勝利・3着内・出走別賞金合計 |
-| 45 | [`analyze_trainer_distance_specialty`](#analyze_trainer_distance_specialty) | 調教師の走路・距離帯成績を確認する | レース指定可 | `distance_category`*, `track_type`*, `trainer_code`*, `period`, `race_code` | specialties: 距離帯別の出走/勝利/3着内・速報数、集計範囲/period/boundary |
+| 31 | [`get_composite_analysis`](#get_composite_analysis) | 11指標を重み付けして総合比較する | モデル前日 | `race_code`*, `aptitude_weight`, `recent_form_weight`, `distance_aptitude_weight`, `course_aptitude_weight`, `closing_weight`, `time_quality_weight`, `historical_market_weight`, `jockey_form_weight`, `trainer_form_weight`, `horse_jockey_form_weight`, `speed_quality_weight`, `allow_partial_speed` | horses（速度収録馬の各指標・市場あり/市場なし総合点・過去市場寄与・履歴信頼度）とunscored_horse_numbers |
+| 32 | [`bloodline_scoreboard`](#bloodline_scoreboard) | 出走各馬の父・母・母父、3代内クロス、父・母父のコース適性を一覧する | レース前実績 | `race_code`*, `limit` | scoreboard: 馬番・馬名・父/母/母父/父父・3代内クロス・父および母父の同条件出走/勝利/3着内/縮小率・父の道悪複勝率 |
+| 33 | [`bloodline_fetch_pedigree`](#bloodline_fetch_pedigree) | 対象馬の血統表を取得する | 現在収録 | `horse_number`*, `race_code`* | 馬名・父/母/母父要約、inbreeding（3代内クロスと血量）、pedigrees（第1〜3世代14祖先のID・名称・父母側・関係コード） |
+| 34 | [`bloodline_distance_bias`](#bloodline_distance_bias) | 父産駒・同母馬の距離帯成績を確認する | レース前実績 | `race_code`*, `distance_tolerance`, `horse_age`, `ground`, `first_stored_run_only` | biases: 父産駒・同母産駒の標本頭数・出走/勝利/3着内・生/縮小勝率と複勝率・根拠期間 |
+| 35 | [`bloodline_form_profile`](#bloodline_form_profile) | 対象馬の3代血統・近走・自身の条件実績・父/母父の距離と馬場適性を併記する | レース前実績 | `horse_number`*, `race_code`*, `recent_runs` | profile: 父/母/母父/3代内クロス、世代別祖先、直近最大5走、自身の同走路・距離帯実績、父/母父の同距離帯・道悪縮小成績 |
+| 36 | [`course_advantage_analyzer`](#course_advantage_analyzer) | 指定コース（またはrace_codeのコース）の枠・脚質・4角位置・良/道悪別傾向を分析する | レース指定可 | `racecourse_code`, `distance`, `race_code`, `track_code`, `lookback_days` | 対象コース情報、サンプルレース/出走数、枠ゾーン別・枠番別・脚質別・4角位置別・良/道悪別の出走/勝利/3着内/率、boundary |
+| 37 | [`course_distance_insight`](#course_distance_insight) | 指定コース・距離（またはrace_codeの条件）の時計分布・ペース傾向・コースレコードを集計する | レース指定可 | `racecourse_code`, `distance`, `track_code`, `race_code`, `lookback_days` | 対象コース情報、前後半3F・上がり平均、ペース区分比率、馬場状態別勝ち時計（平均・中央値・P25）、コースレコード、boundary |
+| 38 | [`course_frame_style_stats`](#course_frame_style_stats) | 同コース条件の枠・脚質成績を過去日と今日に分けて確認する | レース前実績 | `race_code`* | historical_stats/today_stats/today_same_surface_stats: 枠/脚質別出走・勝利・3着内・勝率/複勝率・速報/確定件数、参照期間・各レース数・今日の根拠コード |
+| 39 | [`race_training_evaluation`](#race_training_evaluation) | 出走各馬の時計本追い切りと軽め調整を分離し、終い1Fと加速ラップ込みで自己内評価する | 調教21日 | `race_code`* | items: 馬別ランク・本追い切り/軽め本数・最良4F/終い1F・ラップ加速区分・最終追切日/間隔・拠点・比較可能件数・欠測理由 |
+| 40 | [`training_condition_summary`](#training_condition_summary) | 出走馬全体の調教比較スコアを要約する | 調教21日 | `race_code`*, `limit` | 平均/最高/最低・スコア帯分布・全馬順位（ranked_entries）・上位/下位候補（limit件）・抽出規則・スコアの意味 |
+| 41 | [`training_entry_detail`](#training_entry_detail) | 1頭または全頭の調教詳細を確認する | 調教21日 | `horse_number`, `race_code`, `all_horses`, `history_limit` | 本追い切り/軽め区分とラップ加速区分付きの履歴・区間時計・最良時計・終い1F・拠点/コース・自己内比較・有効件数・欠測、全頭時items |
+| 42 | [`training_intensity_analysis`](#training_intensity_analysis) | 坂路・コース別の基準で本追い切り本数と時計強度を整理する | 調教21日 | `race_code`* | items: 馬別の総本数・本追い切り/軽め本数・最良4F/終い1F・ラップ加速区分・最終追切間隔・強度スコア/ラベル、score_semantics |
+| 43 | [`analyze_trainer_performance`](#analyze_trainer_performance) | 調教師の平地成績を取得する | レース指定可 | `trainer_code`*, `period`, `race_code` | performances: プロフィール・出走/勝利/3着内・勝率/複勝率・賞金・速報数・data_source_note、集計範囲/period/boundary |
+| 44 | [`compare_race_trainers`](#compare_race_trainers) | 対象出走馬の調教師の実績を比較する | レース前実績 | `race_code`* | trainers: 管理出走馬番リスト・通算および直近1年の出走/勝利/3着内/勝率/複勝率・出走別賞金合計 |
+| 45 | [`analyze_trainer_distance_specialty`](#analyze_trainer_distance_specialty) | 調教師の走路・距離帯成績を確認する | レース指定可 | `distance_category`*, `track_type`*, `trainer_code`*, `period`, `race_code` | specialties: 距離帯別の距離範囲・出走/勝利/3着内・勝率/複勝率・速報数、集計範囲/period/boundary |
 | 46 | [`sql_execute_custom_query`](#sql_execute_custom_query) | 許可された参照面に読み取りSQLを実行する | SQL次第 | `sql`*, `max_rows`, `parameters_json`, `pre_race_mode`, `context`, `cursor` | rows: 任意列の行、要求/実効上限・返却数・省略・次カーソル |
 | 47 | [`sql_get_all_tables`](#sql_get_all_tables) | 利用可能なDB参照面を一覧する | DB構造 |  | tables: schema・relation名・種別・説明 |
 | 48 | [`sql_get_table_schema`](#sql_get_table_schema) | 参照面の列・キー・索引を確認する | DB構造 | `table_name`* | 列名/型/NULL可否・主キー・外部キー・索引 |
@@ -98,7 +98,7 @@
 
 **注意事項**: race_codeは検索キー。未発走の検査はしない。starter_countは常にnullで、結果側の実出走頭数を概要へ入れない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/summary.py:104](../src/jvdata_bridge_mcp/tools/race/summary.py#L104)
+**実装**: [src/jvdata_bridge_mcp/tools/race/summary.py:139](../src/jvdata_bridge_mcp/tools/race/summary.py#L139)
 
 **入力**
 
@@ -106,7 +106,7 @@
 |---|---|---|---|
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 
-**出力の概要**: レース名・開催日・発走予定・場・距離・走路・登録頭数・グレード
+**出力の概要**: レース番号・名称/副題・開催日・発走予定・場・条件クラス/年齢/斤量種別/牝限・距離・走路/回り/コース区分・登録頭数・グレード
 
 **出力のトップレベル**
 
@@ -115,13 +115,23 @@
 | `race_code` | string | はい | レースコード |
 | `scheduled_start_at` | string / null | いいえ |  |
 | `timezone` | string | いいえ |  |
+| `race_number` | integer / null | いいえ | レース番号 |
 | `race_name` | string | はい | レース名 |
+| `race_subtitle` | string / null | いいえ | 副題 |
 | `race_date` | string / null | いいえ | 開催日 |
 | `racecourse_code` | string / null | いいえ | 競馬場コード |
 | `racecourse_name` | string / null | いいえ | 競馬場名 |
+| `class_name` | string / null | いいえ | 競走条件クラス名 |
+| `age_condition_name` | string / null | いいえ | 年齢・種別条件名 |
+| `weight_type_name` | string / null | いいえ | 負担重量種別 |
+| `is_female_only` | boolean / null | いいえ | 牝馬限定戦か |
 | `distance` | integer / null | いいえ | 距離。メートル単位 |
+| `surface` | string / null | いいえ | 走路材質（turf/dirt/jump） |
 | `track_type` | string / null | いいえ | 走路種別 |
 | `track_code` | string / null | いいえ | 走路コード |
+| `course_direction` | string / null | いいえ | 回り方向（left/right/straight） |
+| `course_layout` | string / null | いいえ | 内外回り（inner/outer等） |
+| `course_division` | string / null | いいえ | コース区分（A〜E） |
 | `declared_entry_count` | integer / null | いいえ | 登録頭数 |
 | `starter_count` | integer / null | いいえ | 出走頭数 |
 | `grade` | RaceGrade / null | いいえ | レース格 |
@@ -148,7 +158,7 @@
 
 **注意事項**: 対象の現在収録の基本項目を馬番順に返す。結果・対象オッズ・馬体重を含めない。未発走の検査はしない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/entries.py:57](../src/jvdata_bridge_mcp/tools/race/entries.py#L57)
+**実装**: [src/jvdata_bridge_mcp/tools/race/entries.py:66](../src/jvdata_bridge_mcp/tools/race/entries.py#L66)
 
 **入力**
 
@@ -156,7 +166,7 @@
 |---|---|---|---|
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 
-**出力の概要**: 全馬の馬番・枠・ID・馬名・性齢・騎手・調教師・斤量と取得方針
+**出力の概要**: 全馬の馬番・枠・ID・馬名・性齢・所属・騎手・見習減量・調教師・馬主・斤量と取得方針
 
 **出力のトップレベル**
 
@@ -182,10 +192,14 @@
 | `frame_number` | integer / null | いいえ |  |
 | `sex_name` | string / null | いいえ |  |
 | `horse_age` | integer / null | いいえ |  |
+| `affiliation_name` | string / null | いいえ |  |
 | `jockey_id` | string / null | いいえ |  |
 | `jockey_name` | string / null | いいえ |  |
+| `apprentice_code` | string / null | いいえ |  |
+| `apprentice_weight_reduction_kg` | number / null | いいえ |  |
 | `trainer_id` | string / null | いいえ |  |
 | `trainer_name` | string / null | いいえ |  |
+| `owner_name` | string / null | いいえ |  |
 | `assigned_weight_kg` | number / null | いいえ |  |
 
 </details>
@@ -200,7 +214,7 @@
 
 **注意事項**: 実行当日の同競馬場のWFだけを項目別に復元。発表時刻は分析時刻以前かつ対象発走前。翌日レースに対して今日の観測が返ることがあるが、対象日の馬場とは扱わない。観測日を確認する。当日発走済みは有効観測が欠測になる。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/track_condition.py:61](../src/jvdata_bridge_mcp/tools/race/track_condition.py#L61)
+**実装**: [src/jvdata_bridge_mcp/tools/race/track_condition.py:64](../src/jvdata_bridge_mcp/tools/race/track_condition.py#L64)
 
 **入力**
 
@@ -208,7 +222,7 @@
 |---|---|---|---|
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 
-**出力の概要**: conditions: 条件コード/名称・観測日・発表時刻・項目別出典・欠測状態
+**出力の概要**: race_code・対象走路と適用馬場状態、conditions: 天候/芝/ダートのコード・名称・観測日・発表時刻・項目別出典・欠測状態
 
 **出力のトップレベル**
 
@@ -236,6 +250,8 @@
 | `turf_condition_name` | string / null | いいえ | 芝馬場状態 |
 | `dirt_condition_code` | string / null | いいえ | ダート馬場状態コード |
 | `dirt_condition_name` | string / null | いいえ | ダート馬場状態 |
+| `target_surface` | string / null | いいえ | 対象レースの走路材質（turf/dirt/jump） |
+| `target_condition_name` | string / null | いいえ | 対象レース走路の現在馬場状態 |
 | `track_code` | string / null | いいえ | 走路コード |
 | `track_name` | string / null | いいえ | 走路名 |
 | `observation_status` | string | いいえ |  |
@@ -259,28 +275,30 @@
 
 **日付基準**: 検索条件。入力のrace_date・yearなどで検索範囲を決める。無指定は全収録日付。upcoming_only=trueかつrace_date省略なら日本時間の今日に限定し、発走予定時刻 > 分析時刻で絞る。
 
-**注意事項**: race_dateはYYYY-MM-DD/today/tomorrow。年と開催日を同時指定するとAND条件。既定のupcoming_onlyはfalse。
+**注意事項**: race_dateはYYYY-MM-DD/today/tomorrow、track_typeは芝/ダート/障害またはturf/dirt/jump。年と開催日を同時指定するとAND条件。既定のupcoming_onlyはfalse。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/search.py:83](../src/jvdata_bridge_mcp/tools/race/search.py#L83)
+**実装**: [src/jvdata_bridge_mcp/tools/race/search.py:121](../src/jvdata_bridge_mcp/tools/race/search.py#L121)
 
 **入力**
 
 | 項目 | 型 | 必須 / 省略時 | 説明 |
 |---|---|---|---|
-| `grade` | string | 省略可 / `""` | レース格。G1、G2、G3など |
-| `limit` | integer | 省略可 / `30` | 返却する最大件数 |
+| `grade` | string | 省略可 / `""` | レース格。G1、G2、G3、L、OPなど |
+| `limit` | integer | 省略可 / `50` | 返却する最大件数（1〜500、既定50） |
 | `race_name` | string | 省略可 / `""` | レース名による部分一致検索条件 |
-| `racecourse_name` | string | 省略可 / `""` | 競馬場名による絞り込み条件 |
+| `racecourse_name` | string | 省略可 / `""` | 競馬場名または2桁コード（例: 中山, 06） |
 | `year` | integer | 省略可 / `0` | 開催年。0の場合は年で絞り込まない |
 | `race_date` | string | 省略可 / `""` | 開催日 YYYY-MM-DD、today、tomorrow。省略は全日付 |
 | `upcoming_only` | boolean | 省略可 / `false` | 未発走に限定。日付省略時は今日 |
 
-**出力の概要**: races: コード・日付・発走予定・場・条件・距離・登録頭数等
+**出力の概要**: races: コード・日付・発走予定・場・レース番号・名称・条件クラス/年齢/斤量種別・距離・走路・登録頭数・グレード
 
 **出力のトップレベル**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
+| `returned_count` | integer | いいえ | 返却件数 |
+| `truncated` | boolean | いいえ | 上限による切り詰めがあるか |
 | `races` | RaceSearchItem[] | はい | 条件に一致したレース一覧 |
 
 <details>
@@ -300,12 +318,17 @@
 | `declared_entry_count` | integer / null | いいえ |  |
 | `timezone` | string | いいえ |  |
 | `race_name` | string / null | いいえ | レース名 |
-| `race_condition_name` | string / null | いいえ | レース条件名 |
+| `race_condition_name` | string / null | いいえ | レース条件名（JRAクラス含む） |
+| `class_name` | string / null | いいえ | 競走条件クラス名 |
+| `age_condition_name` | string / null | いいえ | 年齢・種別条件名 |
+| `weight_type_name` | string / null | いいえ | 負担重量種別（ハンデ・別定・馬齢・定量） |
+| `is_female_only` | boolean / null | いいえ | 牝馬限定戦か |
 | `grade_code` | string / null | いいえ | グレードコード |
 | `grade_name` | string / null | いいえ | グレード名 |
 | `distance` | integer / null | いいえ | 距離。m |
 | `track_code` | string / null | いいえ | 走路コード |
 | `track_name` | string / null | いいえ | 走路名 |
+| `course_division` | string / null | いいえ | コース区分（A〜E） |
 | `starters` | integer / null | いいえ | 出走頭数 |
 
 </details>
@@ -314,13 +337,13 @@
 
 ### 5. `get_race_results`
 
-**目的**: 結果または全頭台帳を取得する。
+**目的**: レース結果・公式払戻または全頭台帳を取得する。
 
 **日付基準**: 結果参照。指定したレース・検索条件の現在収録の結果を読む。対象レース前の履歴に限定する境界はない。予想対象を指定すると、そのレース自身の結果を取得するため、予想と買い目の固定後に使う。
 
 **注意事項**: 既定は完了結果の完走馬。result_scope=completeは完全速報も含む。include_all_entries=trueは取消・中止・部分速報等を含む全段階の台帳で、この場合result_scopeの段階限定は適用しない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/results.py:119](../src/jvdata_bridge_mcp/tools/race/results.py#L119)
+**実装**: [src/jvdata_bridge_mcp/tools/race/results.py:192](../src/jvdata_bridge_mcp/tools/race/results.py#L192)
 
 **入力**
 
@@ -332,7 +355,7 @@
 | `include_all_entries` | boolean | 省略可 / `false` | 取消・除外・中止・未確定も含む全頭台帳 |
 | `result_scope` | string | 省略可 / `"complete"` | complete: 完全な成績と全頭揃った速報。official: 成績段階だけ。速報は改訂可能 |
 
-**出力の概要**: results: 着順・時計・最終単勝オッズ/人気・結果段階・出走状態、件数/省略情報
+**出力の概要**: results: 着順・騎手/調教師・馬体重・時計/着差・通過順・脚質・最終単勝オッズ/人気・結果段階・出走状態、payouts: 公式払戻、件数/省略情報
 
 **出力のトップレベル**
 
@@ -347,9 +370,20 @@
 | `result_policy` | string | いいえ |  |
 | `provisional_rows` | integer | いいえ |  |
 | `results` | RaceResultItem[] | はい | レース結果一覧 |
+| `payouts` | RacePayoutItem[] | いいえ | 対象レース指定時の公式払戻金一覧 |
 
 <details>
-<summary>出力の入れ子定義（1型）</summary>
+<summary>出力の入れ子定義（2型）</summary>
+
+**`RacePayoutItem`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `bet_type` | string | はい | 券種 |
+| `combination` | string | はい | 的中組合せ |
+| `payout_amount_yen` | integer / null | いいえ | 払戻金（100円あたり）。円 |
+| `popularity` | integer / null | いいえ | 人気順 |
+| `is_refund` | boolean / null | いいえ | 返還ありか |
 
 **`RaceResultItem`**
 
@@ -361,14 +395,31 @@
 | `racecourse_name` | string / null | いいえ | 競馬場名 |
 | `race_number` | integer / null | いいえ | レース番号 |
 | `race_name` | string / null | いいえ | レース名 |
+| `frame_number` | integer / null | いいえ | 枠番 |
 | `horse_number` | integer / null | いいえ | 馬番 |
 | `horse_id` | string / null | いいえ | 競走馬ID |
 | `horse_name` | string / null | いいえ | 馬名 |
+| `sex_name` | string / null | いいえ | 性別 |
+| `horse_age` | integer / null | いいえ | 馬齢 |
+| `jockey_id` | string / null | いいえ | 騎手ID |
+| `jockey_name` | string / null | いいえ | 騎手名 |
+| `trainer_name` | string / null | いいえ | 調教師名 |
+| `assigned_weight_kg` | number / null | いいえ | 負担重量。kg |
+| `body_weight_kg` | integer / null | いいえ | 馬体重。kg |
+| `body_weight_change_kg` | integer / null | いいえ | 前走比馬体重増減。kg |
 | `abnormality_code` | string / null | いいえ |  |
 | `abnormality_name` | string / null | いいえ |  |
 | `runner_status` | string | いいえ |  |
 | `finish_position` | integer / null | いいえ | 着順 |
 | `elapsed_seconds` | number / null | いいえ | 走破タイム。秒 |
+| `time_difference_seconds` | number / null | いいえ | 1着馬との着差。秒 |
+| `margin_name` | string / null | いいえ | 着差表記 |
+| `last_three_furlongs_seconds` | number / null | いいえ | 上がり3ハロン。秒 |
+| `corner_1_position` | integer / null | いいえ | 1コーナー通過順位 |
+| `corner_2_position` | integer / null | いいえ | 2コーナー通過順位 |
+| `corner_3_position` | integer / null | いいえ | 3コーナー通過順位 |
+| `corner_4_position` | integer / null | いいえ | 4コーナー通過順位 |
+| `running_style` | string / null | いいえ | 正規化脚質 |
 | `final_win_odds` | number / null | いいえ | 最終単勝オッズ |
 | `final_win_popularity` | integer / null | いいえ | 最終単勝人気 |
 | `is_final_result` | boolean / null | いいえ | 確定結果か |
@@ -390,25 +441,27 @@
 
 **注意事項**: grade=allは平地・障害の重賞を対象とする。既定では今日・未発走に限定されない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/graded.py:80](../src/jvdata_bridge_mcp/tools/race/graded.py#L80)
+**実装**: [src/jvdata_bridge_mcp/tools/race/graded.py:113](../src/jvdata_bridge_mcp/tools/race/graded.py#L113)
 
 **入力**
 
 | 項目 | 型 | 必須 / 省略時 | 説明 |
 |---|---|---|---|
-| `grade` | string | 省略可 / `"all"` | G1、G2、G3、またはall |
-| `limit` | integer | 省略可 / `50` | 返却する最大件数 |
-| `racecourse_name` | string | 省略可 / `""` | 競馬場名による絞り込み条件 |
+| `grade` | string | 省略可 / `"all"` | G1、G2、G3、L、JG1〜JG3、またはall |
+| `limit` | integer | 省略可 / `50` | 返却する最大件数（1〜500） |
+| `racecourse_name` | string | 省略可 / `""` | 競馬場名または2桁コード（例: 中山, 09） |
 | `year` | integer | 省略可 / `0` | 開催年。0の場合は年で絞り込まない |
 | `race_date` | string | 省略可 / `""` | 開催日 YYYY-MM-DD、today、tomorrow。省略は全日付 |
 | `upcoming_only` | boolean | 省略可 / `false` | 未発走に限定。日付省略時は今日 |
 
-**出力の概要**: races: 重賞コード・開催日・発走予定・グレード・場・距離等
+**出力の概要**: races: 重賞コード・開催日・発走予定・グレード・場・レース番号・名称/副題・年齢/斤量条件・距離・走路・登録頭数
 
 **出力のトップレベル**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
+| `returned_count` | integer | いいえ | 返却件数 |
+| `truncated` | boolean | いいえ | 上限による切り詰めがあるか |
 | `races` | GradedRaceItem[] | はい | 重賞レース一覧 |
 
 <details>
@@ -427,11 +480,15 @@
 | `declared_entry_count` | integer / null | いいえ |  |
 | `timezone` | string | いいえ |  |
 | `race_name` | string / null | いいえ | レース名 |
+| `age_condition_name` | string / null | いいえ | 年齢・種別条件名 |
+| `weight_type_name` | string / null | いいえ | 負担重量種別 |
+| `is_female_only` | boolean / null | いいえ | 牝馬限定戦か |
 | `grade_code` | string / null | いいえ | グレードコード |
 | `grade_name` | string / null | いいえ | グレード名 |
 | `distance` | integer / null | いいえ | 距離。m |
 | `track_code` | string / null | いいえ | 走路コード |
 | `track_name` | string / null | いいえ | 走路名 |
+| `course_division` | string / null | いいえ | コース区分 |
 
 </details>
 
@@ -439,13 +496,13 @@
 
 ### 7. `race_evidence_collector`
 
-**目的**: レース後の着順・時計・ラップと状態をまとめて取得する。
+**目的**: レース後の着順・時計・ラップ・公式払戻と状態をまとめて取得する。
 
 **日付基準**: 結果参照。指定したレース・検索条件の現在収録の結果を読む。対象レース前の履歴に限定する境界はない。予想対象を指定すると、そのレース自身の結果を取得するため、予想と買い目の固定後に使う。
 
 **注意事項**: 指定レースの結果を直接読む。complete/officialを選択。ラップは完了結果が確認できる場合に返す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/evidence.py:289](../src/jvdata_bridge_mcp/tools/race/evidence.py#L289)
+**実装**: [src/jvdata_bridge_mcp/tools/race/evidence.py:360](../src/jvdata_bridge_mcp/tools/race/evidence.py#L360)
 
 **入力**
 
@@ -454,7 +511,7 @@
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 | `result_scope` | string | 省略可 / `"complete"` | complete: 完全な成績と全頭揃った速報。official: 成績段階だけ。速報は改訂可能 |
 
-**出力の概要**: lapsとitems: 着順の原文/数値・時計・差・上がり・通過順・人気・状態等
+**出力の概要**: レース条件/天候馬場、laps（前半/後半3F・ペースバランス付き）、items（着順・騎手・馬体重・時計・差・上がり・通過順・脚質・人気・状態）、payouts
 
 **出力のトップレベル**
 
@@ -464,13 +521,16 @@
 | `race_name` | string / null | いいえ | レース名 |
 | `track_code` | string / null | いいえ | JRAトラックコード |
 | `distance` | integer / null | いいえ | 距離。m |
+| `weather_name` | string / null | いいえ | レース時天候 |
+| `track_condition_name` | string / null | いいえ | 対象走路の馬場状態 |
 | `laps` | RaceLaps / null | いいえ | レース全体のラップ |
 | `items` | RaceEvidenceItem[] | はい | 馬別の確定事実 |
+| `payouts` | EvidencePayoutItem[] | いいえ | 公式払戻金一覧 |
 | `count` | integer | はい | 馬別事実の件数 |
 | `result_policy` | string | いいえ |  |
 
 <details>
-<summary>出力の入れ子定義（6型）</summary>
+<summary>出力の入れ子定義（7型）</summary>
 
 **`CornerPositionsFact`**
 
@@ -480,6 +540,16 @@
 | `second_corner` | integer / null | いいえ | 第2コーナー |
 | `third_corner` | integer / null | いいえ | 第3コーナー |
 | `fourth_corner` | integer / null | いいえ | 第4コーナー |
+
+**`EvidencePayoutItem`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `bet_type` | string | はい |  |
+| `combination` | string | はい |  |
+| `payout_amount_yen` | integer / null | いいえ |  |
+| `popularity` | integer / null | いいえ |  |
+| `is_refund` | boolean / null | いいえ |  |
 
 **`FinishPositionFact`**
 
@@ -495,16 +565,25 @@
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
-| `horse_number` | string | はい | 馬番 |
+| `frame_number` | integer / null | いいえ | 枠番 |
+| `horse_number` | integer | はい | 馬番 |
 | `horse_name` | string / null | いいえ | 馬名 |
+| `jockey_name` | string / null | いいえ | 騎手名 |
+| `assigned_weight_kg` | number / null | いいえ | 負担重量。kg |
+| `body_weight_kg` | integer / null | いいえ | 馬体重。kg |
+| `body_weight_change_kg` | integer / null | いいえ | 前走比馬体重増減。kg |
 | `is_final_result` | boolean / null | いいえ |  |
 | `is_complete_result` | boolean / null | いいえ |  |
 | `result_status_code` | string / null | いいえ |  |
 | `finish_position` | FinishPositionFact | はい | 着順または取消・除外状態 |
 | `running_time` | RunningTimeFact | はい | 走破タイム |
 | `time_difference` | TimeDifferenceFact | はい | 勝ち馬とのタイム差 |
+| `margin_name` | string / null | いいえ | 着差表記 |
 | `last_3f` | number / null | いいえ | 上がり3ハロン。秒 |
 | `corner_positions` | CornerPositionsFact | はい | 各コーナー通過順位 |
+| `running_style` | string / null | いいえ | 正規化脚質 |
+| `final_win_odds` | number / null | いいえ | 確定単勝オッズ |
+| `final_win_popularity` | integer / null | いいえ | 確定単勝人気 |
 
 **`RaceLaps`**
 
@@ -514,6 +593,8 @@
 | `front_4f` | number / null | いいえ | 前半4ハロン。秒 |
 | `back_3f` | number / null | いいえ | 後半3ハロン。秒 |
 | `back_4f` | number / null | いいえ | 後半4ハロン。秒 |
+| `pace_diff_3f_seconds` | number / null | いいえ | 前3F-後3F（同距離600m窓が比較可能な場合のみ。負=前傾ハイペース、正=スロー） |
+| `pace_regime` | string / null | いいえ | high/even/slow（前後600m比較可能な平地のみ） |
 | `lap_times` | number[] | いいえ | 区間ごとのラップ。秒 |
 | `lap_segment_lengths_meters` | integer[] / null | いいえ |  |
 | `front_three_segment_meters` | integer / null | いいえ |  |
@@ -546,9 +627,9 @@
 
 **日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
-**注意事項**: 同じ場・走路を基礎に、距離/グレードは既定で一致。same_track_condition/same_weather=trueには対象当日のWF観測が必要で、未知の場合はエラー。
+**注意事項**: 同じ場・走路を基礎に、距離/グレードは既定で一致、same_class=trueで競走条件クラスも一致。same_track_condition/same_weather=trueには対象当日のWF観測が必要で、未知の場合はエラー。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/similar.py:104](../src/jvdata_bridge_mcp/tools/race/similar.py#L104)
+**実装**: [src/jvdata_bridge_mcp/tools/race/similar.py:238](../src/jvdata_bridge_mcp/tools/race/similar.py#L238)
 
 **入力**
 
@@ -559,19 +640,21 @@
 | `max_entry_difference` | integer | 省略可 / `0` | 出走頭数差の許容値 |
 | `same_distance` | boolean | 省略可 / `true` | 距離が同じレースに限定するか |
 | `same_grade` | boolean | 省略可 / `true` | グレードが同じレースに限定するか |
+| `same_class` | boolean | 省略可 / `true` | 競走条件クラス（未勝利・1勝・OP等）が同じレースに限定するか |
 | `same_track_condition` | boolean | 省略可 / `false` | 馬場状態が同じレースに限定するか |
 | `same_weather` | boolean | 省略可 / `false` | 天候が同じレースに限定するか |
 
-**出力の概要**: races: 類似競走の条件・頭数差・天候馬場等
+**出力の概要**: summary（平均勝ち時計・前後半3F・勝ち馬脚質/枠ゾーン集計）とraces（類似競走の条件・頭数差・天候馬場・ラップ・勝ち馬情報）
 
 **出力のトップレベル**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
+| `summary` | SimilarRacesSummary | いいえ |  |
 | `races` | SimilarRaceItem[] | はい | 類似レース一覧 |
 
 <details>
-<summary>出力の入れ子定義（1型）</summary>
+<summary>出力の入れ子定義（2型）</summary>
 
 **`SimilarRaceItem`**
 
@@ -583,17 +666,40 @@
 | `racecourse_name` | string / null | いいえ | 競馬場名 |
 | `race_number` | integer / null | いいえ | レース番号 |
 | `race_name` | string / null | いいえ | レース名 |
+| `class_name` | string / null | いいえ | 競走条件クラス名 |
 | `grade_code` | string / null | いいえ | グレードコード |
 | `grade_name` | string / null | いいえ | グレード名 |
 | `distance` | integer / null | いいえ | 距離。m |
 | `track_code` | string / null | いいえ | 走路コード |
 | `track_name` | string / null | いいえ | 走路名 |
 | `weather_name` | string / null | いいえ | 天候 |
+| `track_condition_name` | string / null | いいえ | 対象走路の馬場状態 |
 | `turf_condition_name` | string / null | いいえ | 芝馬場状態 |
 | `dirt_condition_name` | string / null | いいえ | ダート馬場状態 |
 | `registered_horses` | integer / null | いいえ | 登録頭数 |
 | `starters` | integer / null | いいえ | 出走頭数 |
 | `entry_count_difference` | integer / null | いいえ | 出走頭数差 |
+| `front_3f` | number / null | いいえ | 前半3ハロン。秒 |
+| `back_3f` | number / null | いいえ | 後半3ハロン。秒 |
+| `winning_time_seconds` | number / null | いいえ | 勝ち馬走破タイム。秒 |
+| `winner_frame_number` | integer / null | いいえ | 勝ち馬の枠番 |
+| `winner_horse_number` | integer / null | いいえ | 勝ち馬の馬番 |
+| `winner_horse_name` | string / null | いいえ | 勝ち馬名 |
+| `winner_running_style` | string / null | いいえ | 勝ち馬の正規化脚質 |
+| `winner_corner_4_position` | integer / null | いいえ | 勝ち馬の4角通過順位 |
+| `winner_last_3f` | number / null | いいえ | 勝ち馬の上がり3F。秒 |
+| `winner_popularity` | integer / null | いいえ | 勝ち馬の単勝人気 |
+
+**`SimilarRacesSummary`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `matched_count` | integer | いいえ |  |
+| `average_winning_seconds` | number / null | いいえ |  |
+| `average_front_3f` | number / null | いいえ |  |
+| `average_back_3f` | number / null | いいえ |  |
+| `winner_style_counts` | object<string, integer> | いいえ |  |
+| `winner_frame_zone_counts` | object<string, integer> | いいえ |  |
 
 </details>
 
@@ -607,7 +713,7 @@
 
 **注意事項**: recent_runsは既定5。condition_runsは既定0で、指定すると直近の外にある同材質/距離/コース履歴も探す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/recent_form.py:205](../src/jvdata_bridge_mcp/tools/race/recent_form.py#L205)
+**実装**: [src/jvdata_bridge_mcp/tools/race/recent_form.py:217](../src/jvdata_bridge_mcp/tools/race/recent_form.py#L217)
 
 **入力**
 
@@ -617,7 +723,7 @@
 | `recent_runs` | integer | 省略可 / `5` | 集計対象にする直近走数 |
 | `condition_runs` | integer | 省略可 / `0` | 全経歴の材質・距離・同場同走路一致から各条件の直近N件。0は取得しない |
 
-**出力の概要**: runs/condition_runs: 着順・時計・ラップ・通過順・クラス・出典・Fact ID・履歴被覆
+**出力の概要**: runs/condition_runs: 場・着順・馬体重増減・時計/着差・前後半3F・上がり・通過順・クラス・出典・Fact ID・履歴被覆
 
 **出力のトップレベル**
 
@@ -643,12 +749,12 @@
 | `class_rank` | integer / null | いいえ |  |
 | `grade_code` | string / null | いいえ |  |
 | `grade_name` | string / null | いいえ |  |
+| `age_condition_name` | string / null | いいえ |  |
+| `weight_type_name` | string / null | いいえ |  |
+| `race_symbol_name` | string / null | いいえ |  |
+| `is_female_only` | boolean / null | いいえ |  |
 | `classification_status` | string | いいえ |  |
-| `classification_rule_version` | string | いいえ |  |
-| `source_fields` | string[] | いいえ |  |
 | `source_race_code` | string / null | いいえ |  |
-| `source_natural_key` | string / null | いいえ |  |
-| `source_artifact_hashes` | string[] | いいえ |  |
 
 **`RaceRecentFormItem`**
 
@@ -660,6 +766,7 @@
 | `recent_race_code` | string / null | いいえ | 直近レースコード |
 | `recent_race_date` | string / null | いいえ | 直近レース開催日 |
 | `recent_racecourse_code` | string / null | いいえ | 直近競馬場コード |
+| `recent_racecourse_name` | string / null | いいえ | 直近競馬場名 |
 | `recent_race_name` | string / null | いいえ | 直近レース名 |
 | `recent_class_name` | string / null | いいえ | 過去レースの年齢別条件クラス名。グレードはclass_factに分離 |
 | `class_fact` | OfficialClassFact / null | いいえ |  |
@@ -671,12 +778,16 @@
 | `jockey_name` | string / null | いいえ |  |
 | `trainer_name` | string / null | いいえ |  |
 | `body_weight_kg` | integer / null | いいえ |  |
+| `body_weight_change_kg` | integer / null | いいえ |  |
 | `abnormality_code` | string / null | いいえ |  |
 | `is_final_result` | boolean / null | いいえ |  |
 | `result_status_code` | string / null | いいえ |  |
 | `is_finisher` | boolean / null | いいえ |  |
 | `margin_code` | string / null | いいえ |  |
+| `margin_name` | string / null | いいえ |  |
 | `winner_to_second_margin_seconds` | number / null | いいえ |  |
+| `front_3f` | number / null | いいえ | 過去レースの前半3F。秒 |
+| `back_3f` | number / null | いいえ | 過去レースの上がり3F。秒 |
 | `race_laps` | number / null[] / null | いいえ |  |
 | `track_code` | string / null | いいえ |  |
 | `lap_segment_lengths_meters` | integer[] / null | いいえ |  |
@@ -712,7 +823,7 @@
 
 **注意事項**: 相手の実績も対象レース前かつ現在までの完了実績で集計する。クラス順序値を能力点と解釈しない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/opponent_class.py:250](../src/jvdata_bridge_mcp/tools/race/opponent_class.py#L250)
+**実装**: [src/jvdata_bridge_mcp/tools/race/opponent_class.py:279](../src/jvdata_bridge_mcp/tools/race/opponent_class.py#L279)
 
 **入力**
 
@@ -721,7 +832,7 @@
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 | `recent_runs` | integer | 省略可 / `5` | 馬ごとに調べる過去走数。1〜10、既定5 |
 
-**出力の概要**: items: 過去走、同走上位馬/今回同走馬、相手の対象前実績・完全速報状態
+**出力の概要**: items: 過去走、同走上位馬（対象レース前の後続勝利数付き）/今回同走馬、相手の対象前実績・完全速報状態
 
 **出力のトップレベル**
 
@@ -746,12 +857,12 @@
 | `class_rank` | integer / null | いいえ |  |
 | `grade_code` | string / null | いいえ |  |
 | `grade_name` | string / null | いいえ |  |
+| `age_condition_name` | string / null | いいえ |  |
+| `weight_type_name` | string / null | いいえ |  |
+| `race_symbol_name` | string / null | いいえ |  |
+| `is_female_only` | boolean / null | いいえ |  |
 | `classification_status` | string | いいえ |  |
-| `classification_rule_version` | string | いいえ |  |
-| `source_fields` | string[] | いいえ |  |
 | `source_race_code` | string / null | いいえ |  |
-| `source_natural_key` | string / null | いいえ |  |
-| `source_artifact_hashes` | string[] | いいえ |  |
 
 **`OpponentRecordBeforeTarget`**
 
@@ -773,6 +884,7 @@
 | `result_status_code` | string / null | いいえ |  |
 | `finish_position` | integer | はい | その過去レースでの着順 |
 | `time_difference_seconds` | number / null | いいえ | 勝馬とのタイム差。秒 |
+| `subsequent_wins_before_target` | integer | いいえ | この過去走より後かつ対象レース前に当該相手馬が記録したJRA勝利数 |
 | `record_before_target` | OpponentRecordBeforeTarget / null | いいえ | 今回のレース日より前の確定完走成績。欠損時はnull |
 
 **`RaceOpponentClassItem`**
@@ -809,7 +921,7 @@
 
 **注意事項**: recent_runsは説明に返す近走数。全経歴の集計は別に行う。間隔は最後に収録されたJRA出走からの日数。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/condition_changes.py:819](../src/jvdata_bridge_mcp/tools/race/condition_changes.py#L819)
+**実装**: [src/jvdata_bridge_mcp/tools/race/condition_changes.py:816](../src/jvdata_bridge_mcp/tools/race/condition_changes.py#L816)
 
 **入力**
 
@@ -872,12 +984,12 @@
 | `class_rank` | integer / null | いいえ |  |
 | `grade_code` | string / null | いいえ |  |
 | `grade_name` | string / null | いいえ |  |
+| `age_condition_name` | string / null | いいえ |  |
+| `weight_type_name` | string / null | いいえ |  |
+| `race_symbol_name` | string / null | いいえ |  |
+| `is_female_only` | boolean / null | いいえ |  |
 | `classification_status` | string | いいえ |  |
-| `classification_rule_version` | string | いいえ |  |
-| `source_fields` | string[] | いいえ |  |
 | `source_race_code` | string / null | いいえ |  |
-| `source_natural_key` | string / null | いいえ |  |
-| `source_artifact_hashes` | string[] | いいえ |  |
 
 **`RaceClassChange`**
 
@@ -898,7 +1010,7 @@
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
-| `horse_number` | string | はい | 馬番 |
+| `horse_number` | integer | はい | 馬番 |
 | `horse_name` | string / null | いいえ | 馬名 |
 | `horse_id` | string | はい | 競走馬ID |
 | `current_conditions` | RaceCurrentConditions | はい | 今回の条件 |
@@ -1028,9 +1140,9 @@
 
 **日付基準**: 複合。レース前実績・調教21日・現在観測を合わせて返す。位置モデルだけはモデル前日。今日の騎手成績は対象開催日ではなく分析当日の成績。同じ事実が複数の項目に現れた場合は重複を表示する。
 
-**注意事項**: 当日の対象は既知の発走予定で未発走を検査。未来日の時刻不明は許容。AV/JC通知で現在の非出走・変更後騎手を別枠に返し、全候補の既往証拠を残す。sectionsで7項目を選択。対象結果・市場なし。
+**注意事項**: 当日の対象は既知の発走予定で未発走を検査。未来日の時刻不明は許容。detail_level=compact（既定）で低信号のメタデータや空配列を省き、fullで全診断項目を返す。AV/JC通知で現在の非出走・変更後騎手を別枠に返し、全候補の既往証拠を残す。sectionsで7項目を選択。対象結果・市場なし。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/live_context.py:208](../src/jvdata_bridge_mcp/tools/race/live_context.py#L208)
+**実装**: [src/jvdata_bridge_mcp/tools/race/live_context.py:210](../src/jvdata_bridge_mcp/tools/race/live_context.py#L210)
 
 **入力**
 
@@ -1043,8 +1155,9 @@
 | `observations` | Observation[] / null | 省略可 / `null` |  |
 | `condition_history_limit` | integer | 省略可 / `3` |  |
 | `course_profile_options` | CourseProfileOptions / null | 省略可 / `null` |  |
+| `detail_level` | string | 省略可 / `"compact"` | compactはnull・内部ハッシュ・冗長メタを省き軽量化、fullは全項目を返す |
 
-**出力の概要**: 共通事実、boundary、現在出走変更、当日騎手成績、馬体重、WF、観測被覆・経過時間、モデル準備状態
+**出力の概要**: 共通事実（detail_level対応）、boundary、現在出走変更、当日騎手成績、馬体重、WF、観測被覆・経過時間、欠損馬一覧付きモデル準備状態
 
 **出力のトップレベル**
 
@@ -1070,7 +1183,7 @@
 | `limitations` | string[] | いいえ |  |
 
 <details>
-<summary>出力の入れ子定義（10型）</summary>
+<summary>出力の入れ子定義（11型）</summary>
 
 **`CurrentEntryObservations`**
 
@@ -1122,6 +1235,15 @@
 | `unapplied_reason` | string / null | いいえ |  |
 | `source` | string | いいえ |  |
 | `source_timing` | SourceTiming | はい |  |
+
+**`MissingSpeedHorse`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `horse_number` | integer / null | いいえ |  |
+| `horse_id` | string | はい |  |
+| `horse_name` | string / null | いいえ |  |
+| `reason` | string | いいえ |  |
 
 **`ModelToolStatus`**
 
@@ -1222,6 +1344,7 @@
 | `declared_entries` | integer | いいえ |  |
 | `available_entries` | integer | いいえ |  |
 | `missing_or_invalid_entries` | integer | いいえ |  |
+| `missing_horses` | MissingSpeedHorse[] | いいえ |  |
 | `status` | string | はい |  |
 | `ready` | boolean | はい |  |
 | `observation_scope` | string | いいえ |  |
@@ -1239,7 +1362,7 @@
 
 **注意事項**: 馬マスターの現在収録値。賞金や登録出走数は対象レース前へ再集計しない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/horse/search.py:65](../src/jvdata_bridge_mcp/tools/horse/search.py#L65)
+**実装**: [src/jvdata_bridge_mcp/tools/horse/search.py:71](../src/jvdata_bridge_mcp/tools/horse/search.py#L71)
 
 **入力**
 
@@ -1248,7 +1371,7 @@
 | `horse_name` | string | 必須 | 競走馬名による検索条件 |
 | `limit` | integer | 省略可 / `20` | 返却する最大件数 |
 
-**出力の概要**: horses: ID・馬名・性別・生年月日・所属・馬主/生産者・賞金等
+**出力の概要**: horses: ID・馬名・性別・生年月日・現役/抹消状態・父/母/母父名・所属・調教師・馬主/生産者・賞金等
 
 **出力のトップレベル**
 
@@ -1269,6 +1392,8 @@
 | `sex_name` | string / null | いいえ | 性別 |
 | `birth_date` | string / null | いいえ | 生年月日 |
 | `is_active` | boolean / null | いいえ | 現役か |
+| `sire_name` | string / null | いいえ | 父馬名 |
+| `dam_sire_name` | string / null | いいえ | 母父名 |
 | `trainer_id` | string / null | いいえ | 調教師ID |
 | `trainer_name` | string / null | いいえ | 調教師名 |
 | `owner_name` | string / null | いいえ | 馬主名 |
@@ -1288,7 +1413,7 @@
 
 **注意事項**: 入力スキーマ上は両方省略可だが、実行時にhorse_nameかketto_toroku_bangoの少なくとも一方が必要。
 
-**実装**: [src/jvdata_bridge_mcp/tools/horse/details.py:98](../src/jvdata_bridge_mcp/tools/horse/details.py#L98)
+**実装**: [src/jvdata_bridge_mcp/tools/horse/details.py:106](../src/jvdata_bridge_mcp/tools/horse/details.py#L106)
 
 **入力**
 
@@ -1297,7 +1422,7 @@
 | `horse_name` | string | 省略可 / `""` | 競走馬名による検索条件 |
 | `ketto_toroku_bango` | string | 省略可 / `""` | 競走馬の血統登録番号 |
 
-**出力の概要**: horses: 登録状態・所属・所有/生産・賞金・脚質累計等
+**出力の概要**: horses: 登録状態・父/母/母父名・所属・調教師・所有/生産・賞金・脚質累計等
 
 **出力のトップレベル**
 
@@ -1322,6 +1447,9 @@
 | `breed_name` | string / null | いいえ | 品種名 |
 | `coat_color_code` | string / null | いいえ | 毛色コード |
 | `coat_color_name` | string / null | いいえ | 毛色 |
+| `sire_name` | string / null | いいえ | 父馬名 |
+| `dam_name` | string / null | いいえ | 母馬名 |
+| `dam_sire_name` | string / null | いいえ | 母父名 |
 | `birth_date` | string / null | いいえ | 生年月日 |
 | `registered_date` | string / null | いいえ | 登録日 |
 | `deregistered_date` | string / null | いいえ | 抹消日 |
@@ -1349,28 +1477,30 @@
 
 **目的**: 複数の馬のプロフィール・累計を比較する。
 
-**日付基準**: 現在収録。現在DBに収録された基本情報・原票の値。対象レース以前への履歴再集計や時刻による足切りはしない。現在の実世界や当日速報まで同期済みであることは保証しない。
+**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬の履歴/実績・騎手・コース・調教師距離適性は現在までの完了実績、馬比較は馬マスターの現在収録値、調教師平地成績は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
 
-**注意事項**: horse_namesは馬名/馬IDをカンマ・読点・空白で区切った文字列。履歴を対象レース前へ再集計する比較ではない。
+**注意事項**: horse_namesは馬名/馬IDの文字列または配列。race_code省略時は馬マスターの現在収録累計、指定時は対象レース前の完了実出走から再集計した成績も併記する。
 
-**実装**: [src/jvdata_bridge_mcp/tools/horse/compare.py:82](../src/jvdata_bridge_mcp/tools/horse/compare.py#L82)
+**実装**: [src/jvdata_bridge_mcp/tools/horse/compare.py:110](../src/jvdata_bridge_mcp/tools/horse/compare.py#L110)
 
 **入力**
 
 | 項目 | 型 | 必須 / 省略時 | 説明 |
 |---|---|---|---|
-| `horse_names` | string | 必須 | 比較する競走馬名または馬IDをカンマ、読点、空白で指定 |
+| `horse_names` | string / string[] | 必須 | 比較する競走馬名または馬ID（カンマ・読点・空白区切りの文字列または文字列リスト） |
+| `race_code` | string | 省略可 / `""` | 予想対象のレースコード。省略は現在までの収録済み成績 |
 
-**出力の概要**: horses: 指定順のプロフィール・賞金・登録出走数・脚質累計
+**出力の概要**: horses: 指定順のプロフィール・父/母父名・賞金・登録出走数・脚質累計、race_code指定時は対象レース前の出走/勝利/3着内/賞金/脚質集計とboundary
 
 **出力のトップレベル**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
+| `boundary` | RaceBoundary / null | いいえ |  |
 | `horses` | HorseComparisonItem[] | はい | 比較対象の競走馬一覧 |
 
 <details>
-<summary>出力の入れ子定義（1型）</summary>
+<summary>出力の入れ子定義（2型）</summary>
 
 **`HorseComparisonItem`**
 
@@ -1381,6 +1511,8 @@
 | `sex_name` | string / null | いいえ | 性別 |
 | `birth_date` | string / null | いいえ | 生年月日 |
 | `is_active` | boolean / null | いいえ | 現役か |
+| `sire_name` | string / null | いいえ | 父馬名 |
+| `dam_sire_name` | string / null | いいえ | 母父名 |
 | `trainer_name` | string / null | いいえ | 調教師名 |
 | `flat_prize_money_yen` | integer / null | いいえ | 平地賞金。円 |
 | `registered_race_count` | integer / null | いいえ | 登録レース数 |
@@ -1388,6 +1520,23 @@
 | `stalker_count` | integer / null | いいえ | 先行件数 |
 | `closer_count` | integer / null | いいえ | 差し件数 |
 | `deep_closer_count` | integer / null | いいえ | 追込件数 |
+| `starts` | integer / null | いいえ | race_code指定時の対象レース前完了出走数 |
+| `wins` | integer / null | いいえ | race_code指定時の対象レース前勝利数 |
+| `top3_finishes` | integer / null | いいえ | race_code指定時の対象レース前3着以内数 |
+| `win_rate` | number / null | いいえ | race_code指定時の勝率（0〜1） |
+| `top3_rate` | number / null | いいえ | race_code指定時の複勝率（0〜1） |
+
+**`RaceBoundary`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `race_code` | string / null | いいえ |  |
+| `race_date` | string / null | いいえ |  |
+| `scheduled_start_at` | string / null | いいえ |  |
+| `analysis_at` | string | はい |  |
+| `history_before_at` | string | はい |  |
+| `timezone` | string | いいえ |  |
+| `policy` | string | いいえ |  |
 
 </details>
 
@@ -1397,11 +1546,11 @@
 
 **目的**: 馬の完了した過去走を新しい順で取得する。
 
-**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬・騎手・コースは現在までの完了実績、調教師2本は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
+**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬の履歴/実績・騎手・コース・調教師距離適性は現在までの完了実績、馬比較は馬マスターの現在収録値、調教師平地成績は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
 
 **注意事項**: horse_name/ketto_toroku_bangoで馬を絞る。result_scope=officialで確定に限定できる。
 
-**実装**: [src/jvdata_bridge_mcp/tools/horse/history.py:100](../src/jvdata_bridge_mcp/tools/horse/history.py#L100)
+**実装**: [src/jvdata_bridge_mcp/tools/horse/history.py:186](../src/jvdata_bridge_mcp/tools/horse/history.py#L186)
 
 **入力**
 
@@ -1413,7 +1562,7 @@
 | `race_code` | string | 省略可 / `""` | 予想対象のレースコード。省略は現在までの収録済み成績 |
 | `result_scope` | string | 省略可 / `"complete"` | complete: 完全な成績と全頭揃った速報。official: 成績段階だけ。速報は改訂可能 |
 
-**出力の概要**: history: 日付・条件・着順・時計・過去の最終単勝オッズ/人気・脚質・結果段階、boundary
+**出力の概要**: history: 日付・場・条件クラス・距離/走路/馬場状態・着順・騎手/斤量/馬体重・時計/着差・前後半3F/上がり・通過順・過去の最終単勝オッズ/人気・脚質・結果段階、boundary
 
 **出力のトップレベル**
 
@@ -1438,22 +1587,38 @@
 | `racecourse_name` | string / null | いいえ | 競馬場名 |
 | `race_number` | integer / null | いいえ | レース番号 |
 | `race_name` | string / null | いいえ | レース名 |
+| `class_name` | string / null | いいえ | 競走条件クラス名 |
 | `grade_code` | string / null | いいえ | グレードコード |
 | `grade_name` | string / null | いいえ | グレード名 |
 | `distance_meters` | integer / null | いいえ | 距離。m |
 | `track_code` | string / null | いいえ | 走路コード |
 | `track_name` | string / null | いいえ | 走路名 |
+| `track_condition_name` | string / null | いいえ | 馬場状態 |
+| `field_size` | integer / null | いいえ | 出走頭数 |
+| `frame_number` | integer / null | いいえ | 枠番 |
 | `horse_number` | integer / null | いいえ | 馬番 |
+| `jockey_name` | string / null | いいえ | 騎手名 |
+| `assigned_weight_kg` | number / null | いいえ | 斤量。kg |
+| `body_weight_kg` | integer / null | いいえ | 馬体重。kg |
+| `body_weight_change_kg` | integer / null | いいえ | 馬体重増減。kg |
 | `finish_position` | integer / null | いいえ | 着順 |
 | `elapsed_seconds` | number / null | いいえ | 走破タイム。秒 |
 | `time_difference_seconds` | number / null | いいえ | 着差。秒 |
+| `margin_name` | string / null | いいえ | 着差表記 |
+| `last_three_furlongs_seconds` | number / null | いいえ | 上がり3ハロン。秒 |
+| `pace_first_3f` | number / null | いいえ | レース前半3F。秒 |
+| `pace_last_3f` | number / null | いいえ | レース上がり3F。秒 |
+| `corner_1_position` | integer / null | いいえ | 1コーナー通過順位 |
+| `corner_2_position` | integer / null | いいえ | 2コーナー通過順位 |
+| `corner_3_position` | integer / null | いいえ | 3コーナー通過順位 |
+| `corner_4_position` | integer / null | いいえ | 4コーナー通過順位 |
 | `final_win_odds` | number / null | いいえ | 最終単勝オッズ |
 | `final_win_popularity` | integer / null | いいえ | 最終単勝人気 |
 | `running_style_code` | string / null | いいえ | データソースの脚質コード |
 | `running_style` | string | はい | 正規化脚質 |
 | `result_status_code` | string / null | いいえ |  |
 | `is_complete_result` | boolean / null | いいえ |  |
-| `is_final_result` | boolean / null | いいえ | 確定結果か |
+| `is_final_result` | boolean / null | いいえ |  |
 
 **`RaceBoundary`**
 
@@ -1475,11 +1640,11 @@
 
 **目的**: 馬の出走・勝利・3着内などを集計する。
 
-**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬・騎手・コースは現在までの完了実績、調教師2本は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
+**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬の履歴/実績・騎手・コース・調教師距離適性は現在までの完了実績、馬比較は馬マスターの現在収録値、調教師平地成績は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
 
 **注意事項**: result_scope=completeは完全速報も含む。馬名/IDを両方省略すると馬を限定しない集計になる。
 
-**実装**: [src/jvdata_bridge_mcp/tools/horse/performance.py:76](../src/jvdata_bridge_mcp/tools/horse/performance.py#L76)
+**実装**: [src/jvdata_bridge_mcp/tools/horse/performance.py:89](../src/jvdata_bridge_mcp/tools/horse/performance.py#L89)
 
 **入力**
 
@@ -1490,7 +1655,7 @@
 | `race_code` | string | 省略可 / `""` | 予想対象のレースコード。省略は現在までの収録済み成績 |
 | `result_scope` | string | 省略可 / `"complete"` | complete: 完全な成績と全頭揃った速報。official: 成績段階だけ。速報は改訂可能 |
 
-**出力の概要**: performances: 出走数・勝数・3着内数・平均着順/人気/上がり・根拠期間・速報数、boundary
+**出力の概要**: performances: 出走/勝数/2着/3着・勝率/連対率/複勝率・芝/ダート別成績・平均着順/人気/上がり・根拠期間・速報数、boundary
 
 **出力のトップレベル**
 
@@ -1512,6 +1677,12 @@
 | `starts` | integer | はい | 全頭揃ったJRA結果の出走数 |
 | `wins` | integer | はい | 全頭揃ったJRA結果の勝利数 |
 | `top3_finishes` | integer | はい | 全頭揃ったJRA結果の3着以内数 |
+| `win_rate` | number / null | いいえ | 勝率（0〜1） |
+| `top3_rate` | number / null | いいえ | 複勝率（0〜1） |
+| `turf_starts` | integer | いいえ | 芝の出走数 |
+| `turf_top3` | integer | いいえ | 芝の3着以内数 |
+| `dirt_starts` | integer | いいえ | ダートの出走数 |
+| `dirt_top3` | integer | いいえ | ダートの3着以内数 |
 | `average_finish_position` | number / null | いいえ | 全頭揃ったJRA結果の平均着順 |
 | `average_win_odds` | number / null | いいえ | 全頭揃ったJRA結果の平均単勝オッズ |
 | `average_popularity` | number / null | いいえ | 全頭揃ったJRA結果の平均人気 |
@@ -1544,7 +1715,7 @@
 
 **注意事項**: 同一発表の発走前観測。任意の凍結model_probabilitiesと倍率を研究用に比較。モデルを再実行せず、投資価値は断定しない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/odds/table.py:129](../src/jvdata_bridge_mcp/tools/odds/table.py#L129)
+**実装**: [src/jvdata_bridge_mcp/tools/odds/table.py:166](../src/jvdata_bridge_mcp/tools/odds/table.py#L166)
 
 **入力**
 
@@ -1556,7 +1727,7 @@
 | `limit` | integer | 省略可 / `1000` | 返却上限。1〜10000、切り詰めを明示 |
 | `model_probabilities` | object<string, number> / null | 省略可 / `null` | 凍結した組合せの的中確率を必要時だけ指定。ワイドは表示用正規化値ではなく的中確率。モデルは再実行しない |
 
-**出力の概要**: items: 組合せ・オッズ/幅・状態、発表時刻・出典・source_timing・頭数被覆・欠測・省略
+**出力の概要**: items: 組合せ・馬名・オッズ/幅・単勝市場支持率・状態、総オーバーラウンド・発表時刻・出典・source_timing・頭数被覆・欠測・省略
 
 **出力のトップレベル**
 
@@ -1577,6 +1748,7 @@
 | `matching_row_count` | integer | いいえ |  |
 | `returned_count` | integer | いいえ |  |
 | `truncated` | boolean | いいえ |  |
+| `overround` | number / null | いいえ | 単勝全頭取得時の市場インプライド確率合計（Σ 1/odds） |
 | `missing_combinations` | string[] | いいえ |  |
 | `items` | CombinationOdds[] | いいえ |  |
 | `scheduled_start_at` | string / null | いいえ |  |
@@ -1604,6 +1776,8 @@
 | `odds_status` | string | はい |  |
 | `popularity` | integer / null | いいえ |  |
 | `horse_name` | string / null | いいえ |  |
+| `horse_names` | string[] / null | いいえ | 連勝式組合せに対応する馬名リスト |
+| `market_win_share` | number / null | いいえ | 単勝全通り取得時の控除率除去後インプライド勝率（市場支持シェア、0〜1） |
 | `probability_comparison` | object / null | いいえ | 明示入力された凍結確率との研究用比較。投資価値の確認ではない |
 
 **`SourceTiming`**
@@ -1629,7 +1803,7 @@
 
 **注意事項**: スキーマ上は省略可だが、jockey_codeかjockey_nameの少なくとも一方が実行時に必要。成績集計ではない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/jockey/profile.py:70](../src/jvdata_bridge_mcp/tools/jockey/profile.py#L70)
+**実装**: [src/jvdata_bridge_mcp/tools/jockey/profile.py:71](../src/jvdata_bridge_mcp/tools/jockey/profile.py#L71)
 
 **入力**
 
@@ -1676,11 +1850,11 @@
 
 **目的**: 騎手の条件別成績を実出走から集計する。
 
-**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬・騎手・コースは現在までの完了実績、調教師2本は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
+**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬の履歴/実績・騎手・コース・調教師距離適性は現在までの完了実績、馬比較は馬マスターの現在収録値、調教師平地成績は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
 
 **注意事項**: periodはcareer/current_year/previous_year。race_code指定時は対象年、省略時は現在年で年度を決める。距離・場・走路・重賞条件はAND。
 
-**実装**: [src/jvdata_bridge_mcp/tools/jockey/condition_stats.py:58](../src/jvdata_bridge_mcp/tools/jockey/condition_stats.py#L58)
+**実装**: [src/jvdata_bridge_mcp/tools/jockey/condition_stats.py:61](../src/jvdata_bridge_mcp/tools/jockey/condition_stats.py#L61)
 
 **入力**
 
@@ -1692,10 +1866,10 @@
 | `is_graded` | boolean | 省略可 / `false` | 重賞に限定するか |
 | `racecourse_name` | string | 省略可 / `""` | 競馬場名による絞り込み条件 |
 | `track_type` | string | 省略可 / `""` | 芝・ダートなどの走路種別 |
-| `period` | string | 省略可 / `"career"` | career/current_year/previous_year |
+| `period` | string | 省略可 / `"career"` | career / current_year / previous_year |
 | `race_code` | string | 省略可 / `""` | 予想対象のレースコード。省略は現在までの収録済み成績 |
 
-**出力の概要**: statistics: 出走・勝利・3着内・賞金・未完走・完全速報数・根拠期間、boundary
+**出力の概要**: statistics: 出走・勝利・3着内・勝率/複勝率・賞金・未完走・完全速報数・根拠期間、boundary
 
 **出力のトップレベル**
 
@@ -1725,6 +1899,8 @@
 | `starts` | integer | はい | 出走数 |
 | `wins` | integer | はい | 勝利数 |
 | `top3_finishes` | integer | はい | 3着以内数 |
+| `win_rate` | number / null | いいえ | 勝率（0〜1） |
+| `top3_rate` | number / null | いいえ | 複勝率（0〜1） |
 | `flat_prize_money_yen` | integer / null | いいえ | 平地賞金。円 |
 
 **`RaceBoundary`**
@@ -1749,24 +1925,28 @@
 
 **日付基準**: 現在収録。現在DBに収録された基本情報・原票の値。対象レース以前への履歴再集計や時刻による足切りはしない。現在の実世界や当日速報まで同期済みであることは保証しない。
 
-**注意事項**: people_statisticsのperiod_index=3、flat_totalを利用する。現在年ランキングや当日速報の再集計ではなく、原票累計の現在収録値。
+**注意事項**: periodはcareer/current_year/previous_year。people_statisticsのflat_total原票集計を読む現在収録値で、当日速報の再集計ではない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/jockey/top.py:83](../src/jvdata_bridge_mcp/tools/jockey/top.py#L83)
+**実装**: [src/jvdata_bridge_mcp/tools/jockey/top.py:94](../src/jvdata_bridge_mcp/tools/jockey/top.py#L94)
 
 **入力**
 
 | 項目 | 型 | 必須 / 省略時 | 説明 |
 |---|---|---|---|
 | `limit` | integer | 省略可 / `20` | 返却する最大件数 |
-| `sort_by` | string | 省略可 / `"win_rate"` | 結果を並べる基準 |
+| `sort_by` | string | 省略可 / `"win_rate"` | 並び順の基準 |
 | `min_starts` | integer | 省略可 / `30` | ランキング対象にする最小出走数 |
+| `period` | string | 省略可 / `"career"` | career/current_year/previous_year |
+| `active_only` | boolean | 省略可 / `true` | 現役騎手のみに絞るか |
 
-**出力の概要**: rankings: 出走・勝利・3着内・生の勝率・平地賞金
+**出力の概要**: period、rankings: 出走・勝利・3着内・勝率/複勝率・平地賞金
 
 **出力のトップレベル**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
+| `period` | string | いいえ | 集計期間（career/current_year/previous_year） |
+| `active_only` | boolean | いいえ | 現役騎手のみか |
 | `rankings` | TopJockeyItem[] | はい | 成績上位の騎手 |
 
 <details>
@@ -1781,7 +1961,8 @@
 | `starts` | integer | はい | 出走数 |
 | `wins` | integer | はい | 勝利数 |
 | `top3_finishes` | integer | はい | 3着以内数 |
-| `win_rate` | number / null | いいえ | 勝率 |
+| `win_rate` | number / null | いいえ | 勝率（0〜1） |
+| `top3_rate` | number / null | いいえ | 複勝率（0〜1） |
 | `flat_prize_money_yen` | integer / null | いいえ | 平地賞金。円 |
 
 </details>
@@ -1794,9 +1975,9 @@
 
 **日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
-**注意事項**: 返却数の入力はなく最大30。騎手の今日の作戦や好不調を直接示すものではない。
+**注意事項**: 対象レース前365日以内の直近最大30騎乗を集計する。騎手の今日の作戦や好不調を直接示すものではない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/jockey/recent_form.py:121](../src/jvdata_bridge_mcp/tools/jockey/recent_form.py#L121)
+**実装**: [src/jvdata_bridge_mcp/tools/jockey/recent_form.py:145](../src/jvdata_bridge_mcp/tools/jockey/recent_form.py#L145)
 
 **入力**
 
@@ -1804,19 +1985,21 @@
 |---|---|---|---|
 | `jockey_code` | string | 必須 | 騎手コード |
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
+| `limit` | integer | 省略可 / `20` | 返却する直近騎乗数（1〜100、既定20） |
 
-**出力の概要**: form: 直近最大30騎乗の着順・人気・脚質・完走/異常・速報状態、actual_count
+**出力の概要**: summary（出走/勝利/3着内・勝率/複勝率・平均人気/着順）とform（直近最大30騎乗の場・距離・馬名・着順・人気・脚質・完走/異常・速報状態）
 
 **出力のトップレベル**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
 | `actual_count` | integer | いいえ |  |
+| `summary` | JockeyRecentSummary | いいえ | 直近騎乗の要約 |
 | `scope` | string | いいえ |  |
 | `form` | JockeyRecentFormItem[] | はい | 騎手の直近成績 |
 
 <details>
-<summary>出力の入れ子定義（1型）</summary>
+<summary>出力の入れ子定義（2型）</summary>
 
 **`JockeyRecentFormItem`**
 
@@ -1827,7 +2010,10 @@
 | `race_id` | string | はい | レースコード |
 | `race_date` | string / null | いいえ | 開催日 |
 | `racecourse_code` | string / null | いいえ | 競馬場コード |
+| `racecourse_name` | string / null | いいえ | 競馬場名 |
 | `race_name` | string / null | いいえ | レース名 |
+| `distance_meters` | integer / null | いいえ | 距離。m |
+| `track_name` | string / null | いいえ | 走路名 |
 | `horse_id` | string / null | いいえ | 競走馬ID |
 | `horse_name` | string / null | いいえ | 馬名 |
 | `finish_position` | integer / null | いいえ | 着順 |
@@ -1840,6 +2026,16 @@
 | `running_style_code` | string / null | いいえ | データソースの脚質コード |
 | `running_style` | string | はい | 正規化脚質 |
 
+**`JockeyRecentSummary`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `starts` | integer | いいえ |  |
+| `wins` | integer | いいえ |  |
+| `top3_finishes` | integer | いいえ |  |
+| `win_rate` | number / null | いいえ |  |
+| `top3_rate` | number / null | いいえ |  |
+
 </details>
 
 <a id="race_pace_running_styles"></a>
@@ -1850,9 +2046,9 @@
 
 **日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
-**注意事項**: 履歴は共通境界で再集計。一方、主脚質は対象レースのentry_performances保存累計があれば優先し、履歴由来値を補助に使う。全項目が履歴再集計値ではない。
+**注意事項**: 馬番は整数。履歴は共通境界で再集計し、主脚質は保存累計と直近履歴を併用する。style_statsの率は0.0〜1.0に正規化した英語脚質キーで返す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/pace/running_styles.py:280](../src/jvdata_bridge_mcp/tools/pace/running_styles.py#L280)
+**実装**: [src/jvdata_bridge_mcp/tools/pace/running_styles.py:344](../src/jvdata_bridge_mcp/tools/pace/running_styles.py#L344)
 
 **入力**
 
@@ -1860,7 +2056,7 @@
 |---|---|---|---|
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 
-**出力の概要**: items: 主脚質・前走脚質・得意距離区分・位置変化・脚質別成績
+**出力の概要**: style_summary（脚質別頭数・直近5走逃げ経験頭数）とitems（主脚質・前走脚質・直近5走逃げ回数・得意距離区分・位置変化・脚質別成績）
 
 **出力のトップレベル**
 
@@ -1870,24 +2066,41 @@
 | `race_code` | string | はい | レースコード |
 | `items` | RunningStyleItem[] | いいえ | 馬別の代表脚質一覧 |
 | `count` | integer | いいえ | 脚質を返した頭数 |
+| `style_summary` | object<string, integer> | いいえ | 出走メンバーの代表脚質別頭数分布 |
 | `style_method` | string | いいえ | 脚質の意味 |
 | `style_version` | string | いいえ | 脚質分類ロジックのバージョン |
 
 <details>
-<summary>出力の入れ子定義（1型）</summary>
+<summary>出力の入れ子定義（2型）</summary>
 
 **`RunningStyleItem`**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
-| `horse_number` | string | はい | zero-padded馬番 |
+| `horse_number` | integer | はい | 馬番（1〜18） |
 | `horse_name` | string | はい | 馬名 |
 | `ketto_toroku_bango` | string | はい | 血統登録番号 |
-| `main_style` | string / null | いいえ | 対象日前の確定履歴から求めた代表脚質 |
-| `previous_style` | string / null | いいえ | 前走の脚質 |
+| `main_style` | string | はい | 正規化代表脚質（front_runner/stalker/closer/deep_closer/unknown） |
+| `main_style_label` | string | はい | 代表脚質の日本語ラベル（逃げ/先行/差し/追込/不明） |
+| `previous_style` | string | はい | 前走の正規化脚質 |
+| `previous_style_label` | string | はい | 前走脚質の日本語ラベル |
 | `preferred_distance` | string / null | いいえ | 対象日前の距離別成績で複勝率が最も高い距離区分 |
+| `escape_count_last_5` | integer | いいえ | 直近5走で1〜2コーナーを1番手で通過した回数 |
+| `avg_fourth_corner_position` | number / null | いいえ | 過去走における4コーナー平均通過順位 |
 | `avg_positions_gained` | number / null | いいえ | 最初に記録されたコーナーから最後に記録されたコーナーまでの平均順位変化（正=前進） |
-| `style_stats` | object / null | いいえ | 脚質別の過去成績 |
+| `style_stats` | object<string, StyleBreakdownStats> / null | いいえ | 正規化脚質別の過去成績 |
+
+**`StyleBreakdownStats`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `starts` | integer | はい | 出走数 |
+| `wins` | integer | はい | 1着数 |
+| `seconds` | integer | はい | 2着数 |
+| `thirds` | integer | はい | 3着数 |
+| `win_rate` | number | はい | 勝率（0〜1） |
+| `top2_rate` | number | はい | 連対率（0〜1） |
+| `top3_rate` | number | はい | 複勝率（0〜1） |
 
 </details>
 
@@ -1899,9 +2112,9 @@
 
 **日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
-**注意事項**: 馬は直近最大15走、騎手は最大80騎乗を参照。主脚質は対象出馬表の保存累計を優先。特定ペースでの好走確率や確定した恩恵を示すモデルではない。
+**注意事項**: 馬は直近最大15走、騎手は対象前365日以内の最大80騎乗を参照し、確認済みの発走前JC騎手変更を反映する。特定ペースでの好走確率や確定した恩恵を示すモデルではない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/pace/beneficiaries.py:359](../src/jvdata_bridge_mcp/tools/pace/beneficiaries.py#L359)
+**実装**: [src/jvdata_bridge_mcp/tools/pace/beneficiaries.py:385](../src/jvdata_bridge_mcp/tools/pace/beneficiaries.py#L385)
 
 **入力**
 
@@ -1909,7 +2122,7 @@
 |---|---|---|---|
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 
-**出力の概要**: closers/front_runners、騎手位置相関の候補、脚質不明馬
+**出力の概要**: pace_outlook（先行勢頭数・単騎逃げ候補・想定ペース圧）、front_runners/stalkers/closers、騎手位置相関の候補、脚質不明馬
 
 **出力のトップレベル**
 
@@ -1931,7 +2144,7 @@
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
-| `horse_number` | string | いいえ | 馬番 |
+| `horse_number` | integer | はい | 馬番（1〜18） |
 | `horse_name` | string | いいえ | 馬名 |
 | `jockey_code` | string / null | いいえ | 騎手コード |
 | `jockey_name` | string / null | いいえ | 騎手名 |
@@ -1943,19 +2156,22 @@
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
-| `horse_number` | string | いいえ | 馬番 |
+| `horse_number` | integer | はい | 馬番（1〜18） |
 | `horse_name` | string | いいえ | 馬名 |
-| `main_style` | string | いいえ | 主な脚質 |
+| `main_style` | string | いいえ | 主な脚質（front_runner/stalker/closer/deep_closer/unknown） |
+| `main_style_label` | string | いいえ | 主な脚質の日本語ラベル |
 | `average_positions_gained` | number / null | いいえ | 対象日前の確定過去走で、最初に記録されたコーナーから最終コーナーまでに押し上げた平均順位（正の値は順位上昇） |
 | `average_fourth_corner_position` | number / null | いいえ | 対象日前の確定過去走における4コーナー平均通過順位 |
+| `average_last_three_furlongs` | number / null | いいえ | 対象日前の確定過去走における平均上がり3ハロン（秒） |
 
 **`UncertainStyleHorse`**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
-| `horse_number` | string | いいえ | 馬番 |
+| `horse_number` | integer | はい | 馬番（1〜18） |
 | `horse_name` | string | いいえ | 馬名 |
 | `main_style` | string | いいえ | 判定された主な脚質 |
+| `main_style_label` | string | いいえ | 判定された主な脚質の日本語ラベル |
 
 </details>
 
@@ -1967,9 +2183,9 @@
 
 **日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
-**注意事項**: reference_racesは既定80。実際に発表された対象レースの作戦は取得していない。
+**注意事項**: 対象前365日以内の最大reference_races（既定80）騎乗を集計し、確認済みの発走前JC騎手変更を反映する。実際に発表された対象レースの作戦は取得していない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/pace/jockey_tactics.py:87](../src/jvdata_bridge_mcp/tools/pace/jockey_tactics.py#L87)
+**実装**: [src/jvdata_bridge_mcp/tools/pace/jockey_tactics.py:138](../src/jvdata_bridge_mcp/tools/pace/jockey_tactics.py#L138)
 
 **入力**
 
@@ -1978,7 +2194,7 @@
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 | `reference_races` | integer | 省略可 / `80` | 参照する過去レース数 |
 
-**出力の概要**: tactics: 参照数・前方/後方騎乗数・平均1角位置・平均着順
+**出力の概要**: tactics: 馬番・馬名・騎手（JC変更有無）・参照数・前方/後方騎乗数と率・平均1角/4角位置・平均着順
 
 **出力のトップレベル**
 
@@ -1994,11 +2210,16 @@
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
+| `horse_number` | integer | はい | 騎乗予定馬番 |
+| `horse_name` | string / null | いいえ | 騎乗予定馬名 |
 | `jockey_code` | string | はい | 騎手コード |
 | `jockey_name` | string / null | いいえ | 騎手名 |
 | `reference_starts` | integer | はい | 参照出走数 |
-| `forward_rides` | integer | はい | 前方脚質騎乗数 |
+| `forward_rides` | integer | はい | 前方脚質（逃げ・先行）騎乗数 |
 | `closing_rides` | integer | はい | 差し・追込騎乗数 |
+| `forward_rate` | number / null | いいえ | 前方脚質率（0〜1） |
+| `win_rate` | number / null | いいえ | 参照期間の勝率（0〜1） |
+| `top3_rate` | number / null | いいえ | 参照期間の複勝率（0〜1） |
 | `average_first_corner_position` | number / null | いいえ | 平均1コーナー順位 |
 | `average_finish_position` | number / null | いいえ | 平均着順 |
 
@@ -2014,7 +2235,7 @@
 
 **注意事項**: lookback_days=0は日数制限なし。history_start_dateは下限。既定では確認済みコース変更境界を適用し、条件一致の別集団も返す。馬場を省略しても当日の値を勝手に入れない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/pace/course_profile.py:167](../src/jvdata_bridge_mcp/tools/pace/course_profile.py#L167)
+**実装**: [src/jvdata_bridge_mcp/tools/pace/course_profile.py:168](../src/jvdata_bridge_mcp/tools/pace/course_profile.py#L168)
 
 **入力**
 
@@ -2022,7 +2243,7 @@
 |---|---|---|---|
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 | `lookback_days` | integer | 省略可 / `0` |  |
-| `ground` | string | 省略可 / `""` |  |
+| `ground` | string | 省略可 / `""` | 馬場状態フィルター |
 | `grade_code` | string | 省略可 / `""` |  |
 | `condition_code` | string | 省略可 / `""` |  |
 | `horse_age` | integer / null | 省略可 / `null` |  |
@@ -2090,7 +2311,7 @@
 |---|---|---|---|
 | `race_code` | string | 必須 | 未発走の対象レースを識別する16桁コード |
 
-**出力の概要**: 速度行の被覆、モデル資産の出所・状態、4ツールの必要データ・適用域・不足理由
+**出力の概要**: 速度行の被覆と欠損馬一覧（馬番・馬名・馬ID）、モデル資産の出所・状態、4ツールの必要データ・適用域・不足理由
 
 **出力のトップレベル**
 
@@ -2106,7 +2327,16 @@
 | `ability_model` | object | いいえ |  |
 
 <details>
-<summary>出力の入れ子定義（2型）</summary>
+<summary>出力の入れ子定義（3型）</summary>
+
+**`MissingSpeedHorse`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `horse_number` | integer / null | いいえ |  |
+| `horse_id` | string | はい |  |
+| `horse_name` | string / null | いいえ |  |
+| `reason` | string | いいえ |  |
 
 **`ModelToolStatus`**
 
@@ -2132,6 +2362,7 @@
 | `declared_entries` | integer | いいえ |  |
 | `available_entries` | integer | いいえ |  |
 | `missing_or_invalid_entries` | integer | いいえ |  |
+| `missing_horses` | MissingSpeedHorse[] | いいえ |  |
 | `status` | string | はい |  |
 | `ready` | boolean | はい |  |
 | `observation_scope` | string | いいえ |  |
@@ -2147,17 +2378,18 @@
 
 **日付基準**: モデル前日。対象開催日より厳密に前の確定・完全な実績を使い、同日別レースを除く。線形SQLの履歴上限は対象開催日で、JSON特徴量には現在日による制限もある。学習時の集計範囲を維持し、当時の発表版・取得時刻は復元しない。
 
-**注意事項**: 同梱線形モデルは対象日・モデル版が一致する全候補馬の速度行が必要。採用済みJSONは現在ロスターと学習時の欠測処理を使い、ability_featuresにモデル入力を返す。
+**注意事項**: 同梱線形モデルは既定で全候補馬の速度行を要求する。allow_partial_speed=trueでは速度欠損馬の速度系指標を中立補完せずnullのまま返し、他馬の特徴量取得を継続する。採用済みJSONは現在ロスターと学習時の欠測処理を使い、ability_featuresにモデル入力を返す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/prediction/features.py:103](../src/jvdata_bridge_mcp/tools/prediction/features.py#L103)
+**実装**: [src/jvdata_bridge_mcp/tools/prediction/features.py:106](../src/jvdata_bridge_mcp/tools/prediction/features.py#L106)
 
 **入力**
 
 | 項目 | 型 | 必須 / 省略時 | 説明 |
 |---|---|---|---|
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
+| `allow_partial_speed` | boolean | 省略可 / `false` | 一部馬に速度指標が未収録でも、欠測馬をnullのまま保持して残りの馬の特徴量を返すか |
 
-**出力の概要**: features: 馬別の指標・履歴被覆。採用済みJSONではability_features・model_provenanceも返す
+**出力の概要**: features: 馬別の指標（速度欠損時はnull）・履歴被覆。採用済みJSONではability_features・model_provenanceも返す
 
 **出力のトップレベル**
 
@@ -2437,9 +2669,9 @@
 
 **日付基準**: モデル前日。対象開催日より厳密に前の確定・完全な実績を使い、同日別レースを除く。線形SQLの履歴上限は対象開催日で、JSON特徴量には現在日による制限もある。学習時の集計範囲を維持し、当時の発表版・取得時刻は復元しない。
 
-**注意事項**: 11個のweightを指定でき、負値は0に制限。既定スコアは線形勝率と同じ係数で、別の独立モデルではない。採用済みJSONの有無にかかわらず同梱線形係数を使い、全候補馬の速度行が必要。
+**注意事項**: 11個のweightを指定でき、負値は0に制限。既定スコアは線形勝率と同じ係数で、別の独立モデルではない。既定では全候補馬の速度行を要求し、allow_partial_speed=trueでは速度欠損馬をunscored_horse_numbersへ分離して速度収録馬だけを採点する。
 
-**実装**: [src/jvdata_bridge_mcp/tools/misc/composite.py:151](../src/jvdata_bridge_mcp/tools/misc/composite.py#L151)
+**実装**: [src/jvdata_bridge_mcp/tools/misc/composite.py:170](../src/jvdata_bridge_mcp/tools/misc/composite.py#L170)
 
 **入力**
 
@@ -2457,13 +2689,18 @@
 | `trainer_form_weight` | number | 省略可 / `0.479686` | バックテスト済み指標へ掛ける非負の重み |
 | `horse_jockey_form_weight` | number | 省略可 / `0.228294` | バックテスト済み指標へ掛ける非負の重み |
 | `speed_quality_weight` | number | 省略可 / `0.567713` | バックテスト済み指標へ掛ける非負の重み |
+| `allow_partial_speed` | boolean | 省略可 / `false` | 一部馬に速度指標が未収録でも、欠測馬の総合点をnull（unscored）として他馬の順位を返すか |
 
-**出力の概要**: horses: 各指標・市場あり/市場なし総合点・過去市場寄与・履歴信頼度
+**出力の概要**: horses（速度収録馬の各指標・市場あり/市場なし総合点・過去市場寄与・履歴信頼度）とunscored_horse_numbers
 
 **出力のトップレベル**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
+| `race_code` | string | いいえ | 対象レースコード |
+| `indicator_version` | string | いいえ | 指標設計バージョン |
+| `market_free_model_version` | string | いいえ | 市場なし診断モデルのバージョン |
+| `unscored_horse_numbers` | integer[] | いいえ | 速度指標未収録により総合スコアを算出しなかった馬番 |
 | `horses` | CompositeAnalysisItem[] | はい | 出走馬別の総合分析 |
 
 <details>
@@ -2491,17 +2728,17 @@
 | `course_aptitude_score` | number | はい | 同じ競馬場・馬場系統実績の同レース内0〜1順位 |
 | `closing_score` | number | はい | 過去走ごとに出走馬間正規化した末脚の同レース内0〜1順位 |
 | `time_quality_score` | number | はい | 直近の勝馬タイム差を減衰変換した同レース内0〜1順位 |
-| `speed_quality_score` | number | はい | 過去時計の階層基準から作った速度残差の同レース内0〜1順位 |
-| `speed_quality_coverage` | number | はい | 速度残差を得られた直近5走の割合。0〜1 |
+| `speed_quality_score` | number / null | いいえ | 過去時計の階層基準から作った速度残差の同レース内0〜1順位。欠測時はnull |
+| `speed_quality_coverage` | number / null | いいえ | 速度残差を得られた直近5走の割合。0〜1 |
 | `speed_baseline_level` | string / null | いいえ | 直近の速度残差で選んだ基準階層。履歴不足はunavailable |
 | `historical_market_score` | number | はい | 過去人気を頭数補正した同レース内0〜1順位 |
 | `jockey_form_score` | number | はい | 騎手の事前成績を縮小推定した同レース内0〜1順位 |
 | `trainer_form_score` | number | はい | 調教師の事前成績を縮小推定した同レース内0〜1順位 |
 | `horse_jockey_form_score` | number | はい | 馬・騎手の事前成績を縮小推定した同レース内0〜1順位 |
-| `composite_score` | number | はい | 過去市場支持を含む総合比較スコア |
-| `market_free_composite_score` | number | はい | 過去市場支持を除いた市場なし診断用総合比較スコア |
+| `composite_score` | number / null | いいえ | 過去市場支持を含む総合比較スコア。速度欠測時はnull |
+| `market_free_composite_score` | number / null | いいえ | 過去市場支持を除いた市場なし診断用総合比較スコア。速度欠測時はnull |
 | `market_support_utility` | number | はい | 過去市場支持が市場あり総合効用へ加えた値 |
-| `market_support_delta` | number | はい | 市場あり総合点から市場なし総合点を引いた差分 |
+| `market_support_delta` | number / null | いいえ | 市場あり総合点から市場なし総合点を引いた差分。速度欠測時はnull |
 | `indicator_version` | string | はい | 指標設計バージョン |
 | `market_free_model_version` | string | はい | 市場なし診断モデルのバージョン |
 | `market_free_model_description` | string | はい | 市場なし診断モデルの説明。独立再学習・再校正済みではないことを含む |
@@ -2513,13 +2750,13 @@
 
 ### 32. `bloodline_scoreboard`
 
-**目的**: 出走各馬の父母と血統の収録状況を一覧する。
+**目的**: 出走各馬の父・母・母父、3代内クロス、父・母父のコース適性を一覧する。
 
-**日付基準**: 現在収録。現在DBに収録された基本情報・原票の値。対象レース以前への履歴再集計や時刻による足切りはしない。現在の実世界や当日速報まで同期済みであることは保証しない。
+**日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
-**注意事項**: 対象race_codeで出馬表を選ぶが、血統にレース前の日付境界は掛けない。血統の能力点ではない。
+**注意事項**: 3代血統は馬マスターの現在収録系譜を使い、父・母父の同場/同走路/距離帯（±200m）成績と道悪実績は対象レース前の完了実績からベイズ縮小付きで集計する（自身除外）。
 
-**実装**: [src/jvdata_bridge_mcp/tools/bloodline/scoreboard.py:62](../src/jvdata_bridge_mcp/tools/bloodline/scoreboard.py#L62)
+**実装**: [src/jvdata_bridge_mcp/tools/bloodline/scoreboard.py:184](../src/jvdata_bridge_mcp/tools/bloodline/scoreboard.py#L184)
 
 **入力**
 
@@ -2528,13 +2765,20 @@
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 | `limit` | integer | 省略可 / `100` | 返却する最大件数 |
 
-**出力の概要**: scoreboard: 父母名・祖先件数・第1世代件数・異なる祖先数
+**出力の概要**: scoreboard: 馬番・馬名・父/母/母父/父父・3代内クロス・父および母父の同条件出走/勝利/3着内/縮小率・父の道悪複勝率
 
 **出力のトップレベル**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
-| `scoreboard` | BloodlineScoreboardItem[] | はい | 出走馬別血統指標 |
+| `race_code` | string | いいえ | レースコード |
+| `surface` | string / null | いいえ | 対象走路材質 |
+| `distance_range` | integer[] | いいえ | 集計対象の距離範囲（±200m） |
+| `reference_win_rate` | number / null | いいえ | 同条件JRA基準勝率 |
+| `reference_top3_rate` | number / null | いいえ | 同条件JRA基準複勝率 |
+| `result_policy` | string | いいえ |  |
+| `score_semantics` | string | いいえ |  |
+| `scoreboard` | BloodlineScoreboardItem[] | はい | 出走馬別の血統適性一覧 |
 
 <details>
 <summary>出力の入れ子定義（1型）</summary>
@@ -2544,14 +2788,33 @@
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
 | `race_code` | string | はい | レースコード |
-| `horse_number` | integer / null | いいえ | 馬番 |
+| `horse_number` | integer | はい | 馬番 |
 | `horse_id` | string | はい | 競走馬ID |
 | `horse_name` | string / null | いいえ | 馬名 |
-| `pedigree_ancestor_count` | integer | はい | 血統祖先件数 |
-| `first_generation_count` | integer | はい | 1世代目祖先数 |
-| `distinct_ancestor_count` | integer | はい | 異なる祖先数 |
 | `sire_name` | string / null | いいえ | 父馬名 |
+| `sire_breeding_id` | string / null | いいえ | 父の繁殖登録番号 |
 | `dam_name` | string / null | いいえ | 母馬名 |
+| `dam_sire_name` | string / null | いいえ | 母父名（BMS） |
+| `dam_sire_breeding_id` | string / null | いいえ | 母父の繁殖登録番号 |
+| `inbreeding_3gen` | string[] | いいえ | 3代以内インブリード |
+| `sire_course_starts` | integer | いいえ | 父産駒の同走路±200m出走数（対象馬除外） |
+| `sire_course_wins` | integer | いいえ | 父産駒の同走路±200m勝利数 |
+| `sire_course_top3` | integer | いいえ | 父産駒の同走路±200m 3着以内数 |
+| `sire_sample_horses` | integer | いいえ | 父産駒の集計対象頭数 |
+| `sire_raw_win_rate` | number / null | いいえ | 父産駒の勝率（0〜1） |
+| `sire_shrunk_win_rate` | number / null | いいえ | 父産駒の縮小推定勝率（0〜1） |
+| `sire_raw_top3_rate` | number / null | いいえ | 父産駒の複勝率（0〜1） |
+| `sire_shrunk_top3_rate` | number / null | いいえ | 父産駒の縮小推定複勝率（0〜1） |
+| `bms_course_starts` | integer | いいえ | 母父産駒の同走路±200m出走数（対象馬除外） |
+| `bms_course_wins` | integer | いいえ | 母父産駒の同走路±200m勝利数 |
+| `bms_course_top3` | integer | いいえ | 母父産駒の同走路±200m 3着以内数 |
+| `bms_sample_horses` | integer | いいえ | 母父産駒の集計対象頭数 |
+| `bms_raw_top3_rate` | number / null | いいえ | 母父産駒の複勝率（0〜1） |
+| `bms_shrunk_top3_rate` | number / null | いいえ | 母父産駒の縮小推定複勝率（0〜1） |
+| `sire_wet_starts` | integer | いいえ | 父産駒の同走路・道悪（稍重〜不良）出走数 |
+| `sire_wet_top3` | integer | いいえ | 父産駒の同走路・道悪3着以内数 |
+| `sire_wet_top3_rate` | number / null | いいえ | 父産駒の同走路・道悪複勝率（0〜1） |
+| `pedigree_aptitude_score` | number / null | いいえ | 父65%+母父35%の縮小推定複勝率に基づく血統適性指標（記述統計） |
 
 </details>
 
@@ -2563,23 +2826,31 @@
 
 **日付基準**: 現在収録。現在DBに収録された基本情報・原票の値。対象レース以前への履歴再集計や時刻による足切りはしない。現在の実世界や当日速報まで同期済みであることは保証しない。
 
-**注意事項**: race_codeとhorse_numberで馬を特定。現在収録の系譜で、出走結果の集計ではない。
+**注意事項**: race_codeとhorse_numberで馬を特定し、馬マスターの3代血統（14祖先）と3代内インブリードを返す。出走結果の集計ではない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/bloodline/pedigree.py:74](../src/jvdata_bridge_mcp/tools/bloodline/pedigree.py#L74)
+**実装**: [src/jvdata_bridge_mcp/tools/bloodline/pedigree.py:71](../src/jvdata_bridge_mcp/tools/bloodline/pedigree.py#L71)
 
 **入力**
 
 | 項目 | 型 | 必須 / 省略時 | 説明 |
 |---|---|---|---|
-| `horse_number` | string | 必須 | 出走表上の馬番 |
+| `horse_number` | integer / string | 必須 | 出走表上の馬番（1〜18、整数または文字列） |
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 
-**出力の概要**: pedigrees: 祖先名・世代・父母側・祖先との関係コード
+**出力の概要**: 馬名・父/母/母父要約、inbreeding（3代内クロスと血量）、pedigrees（第1〜3世代14祖先のID・名称・父母側・関係コード）
 
 **出力のトップレベル**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
+| `race_code` | string | いいえ | レースコード |
+| `horse_number` | integer / null | いいえ | 馬番 |
+| `horse_id` | string / null | いいえ | 競走馬ID |
+| `horse_name` | string / null | いいえ | 馬名 |
+| `sire_name` | string / null | いいえ | 父馬名 |
+| `dam_name` | string / null | いいえ | 母馬名 |
+| `dam_sire_name` | string / null | いいえ | 母父名（ブルードメアサイアー） |
+| `inbreeding_3gen` | string[] | いいえ | 3代以内のインブリード構成 |
 | `pedigrees` | PedigreeItem[] | はい | 世代別血統表 |
 
 <details>
@@ -2598,7 +2869,7 @@
 | `relation_name` | string / null | いいえ | 関係名 |
 | `generation` | integer / null | いいえ | 世代 |
 | `parent_side` | string / null | いいえ | 父系・母系 |
-| `ancestor_breeding_id` | string / null | いいえ | 祖先血統ID |
+| `ancestor_breeding_id` | string / null | いいえ | 祖先繁殖登録番号 |
 | `ancestor_name` | string / null | いいえ | 祖先名 |
 
 </details>
@@ -2611,9 +2882,9 @@
 
 **日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
-**注意事項**: 対象馬自身は除外。distance_toleranceは既定±200m。first_stored_run_onlyは保存履歴の最初を意味し、生涯初走を保証しない。
+**注意事項**: 馬マスターの父ID・母IDで産駒を特定し、対象馬自身を除外して対象レース前の完了実績を集計する。distance_toleranceは既定±200m。first_stored_run_onlyは保存履歴の最初を意味し、生涯初走を保証しない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/bloodline/distance_bias.py:118](../src/jvdata_bridge_mcp/tools/bloodline/distance_bias.py#L118)
+**実装**: [src/jvdata_bridge_mcp/tools/bloodline/distance_bias.py:131](../src/jvdata_bridge_mcp/tools/bloodline/distance_bias.py#L131)
 
 **入力**
 
@@ -2622,10 +2893,10 @@
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 | `distance_tolerance` | integer | 省略可 / `200` |  |
 | `horse_age` | integer / null | 省略可 / `null` |  |
-| `ground` | string | 省略可 / `""` |  |
+| `ground` | string | 省略可 / `""` | 馬場状態フィルター。空文字は全馬場 |
 | `first_stored_run_only` | boolean | 省略可 / `false` |  |
 
-**出力の概要**: biases: 家族集団・標本数・出走/勝利/3着内・生/縮小勝率・根拠期間
+**出力の概要**: biases: 父産駒・同母産駒の標本頭数・出走/勝利/3着内・生/縮小勝率と複勝率・根拠期間
 
 **出力のトップレベル**
 
@@ -2660,6 +2931,9 @@
 | `raw_win_rate` | number / null | いいえ |  |
 | `shrunk_win_rate` | number / null | いいえ |  |
 | `reference_win_rate` | number / null | いいえ |  |
+| `raw_top3_rate` | number / null | いいえ | 複勝率（0〜1） |
+| `shrunk_top3_rate` | number / null | いいえ | 縮小推定複勝率（0〜1） |
+| `reference_top3_rate` | number / null | いいえ | 基準複勝率（0〜1） |
 | `reference_scope` | string | いいえ |  |
 | `shrinkage_prior_starts` | integer | いいえ |  |
 | `uncertainty` | string | いいえ |  |
@@ -2675,50 +2949,76 @@
 
 ### 35. `bloodline_form_profile`
 
-**目的**: 対象馬の血統と近走を併記する。
+**目的**: 対象馬の3代血統・近走・自身の条件実績・父/母父の距離と馬場適性を併記する。
 
 **日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
-**注意事項**: 血統は現在収録の系譜。近走だけが共通のレース前境界。
+**注意事項**: 血統は現在収録の3代系譜。近走・自身の同走路/距離帯実績・父/母父の同距離帯および道悪実績は対象レース前の完了実績から重複なく1レコードで返す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/bloodline/form_profile.py:91](../src/jvdata_bridge_mcp/tools/bloodline/form_profile.py#L91)
+**実装**: [src/jvdata_bridge_mcp/tools/bloodline/form_profile.py:262](../src/jvdata_bridge_mcp/tools/bloodline/form_profile.py#L262)
 
 **入力**
 
 | 項目 | 型 | 必須 / 省略時 | 説明 |
 |---|---|---|---|
-| `horse_number` | string | 必須 | 出走表上の馬番 |
+| `horse_number` | integer / string | 必須 | 出走表上の馬番（1〜18、整数または文字列） |
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
+| `recent_runs` | integer | 省略可 / `5` | 返却する近走数。1〜20、既定5 |
 
-**出力の概要**: profiles: 第2世代までの祖先と直近最大5走の着順・距離・上がり・速報状態
+**出力の概要**: profile: 父/母/母父/3代内クロス、世代別祖先、直近最大5走、自身の同走路・距離帯実績、父/母父の同距離帯・道悪縮小成績
 
 **出力のトップレベル**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
-| `profiles` | BloodlineFormProfileItem[] | はい | 血統と近走フォーム |
+| `race_code` | string | いいえ | レースコード |
+| `horse_number` | integer / null | いいえ | 馬番 |
+| `horse_id` | string / null | いいえ | 競走馬ID |
+| `horse_name` | string / null | いいえ | 馬名 |
+| `target_surface` | string / null | いいえ | 対象レースの走路材質 |
+| `sire_name` | string / null | いいえ | 父馬名 |
+| `dam_name` | string / null | いいえ | 母馬名 |
+| `dam_sire_name` | string / null | いいえ | 母父名（BMS） |
+| `inbreeding_3gen` | string[] | いいえ | 3代以内インブリード |
+| `recent_runs` | HorseRecentFormRun[] | いいえ | 重複なし近走フォーム |
+| `horse_aptitude_summary` | AptitudeBucket[] | いいえ | 対象馬自身の走路・距離帯・馬場別成績 |
+| `sire_progeny_aptitude` | AptitudeBucket[] | いいえ | 父産駒の対象走路における距離帯・馬場別成績（対象馬除外） |
+| `bms_progeny_aptitude` | AptitudeBucket[] | いいえ | 母父産駒の対象走路における距離帯・馬場別成績（対象馬除外） |
 
 <details>
-<summary>出力の入れ子定義（1型）</summary>
+<summary>出力の入れ子定義（2型）</summary>
 
-**`BloodlineFormProfileItem`**
+**`AptitudeBucket`**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
-| `horse_number` | integer / null | いいえ | 馬番 |
-| `horse_id` | string | はい | 競走馬ID |
-| `horse_name` | string / null | いいえ | 馬名 |
-| `ancestor_name` | string / null | いいえ | 祖先名 |
-| `generation` | integer / null | いいえ | 世代 |
-| `parent_side` | string / null | いいえ | 父系・母系 |
-| `recent_race_code` | string / null | いいえ | 直近レースコード |
+| `surface` | string | はい | 走路材質 |
+| `distance_band` | string | はい | 距離帯（<=1400 / 1401-1800 / 1801-2200 / >=2201） |
+| `ground_group` | string | はい | 馬場群（dry=良 / wet=稍重・重・不良 / all） |
+| `starts` | integer | はい | 出走数 |
+| `wins` | integer | はい | 勝利数 |
+| `top3_finishes` | integer | はい | 3着以内数 |
+| `win_rate` | number / null | いいえ | 勝率（0〜1） |
+| `top3_rate` | number / null | いいえ | 複勝率（0〜1） |
+
+**`HorseRecentFormRun`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `recent_race_code` | string | はい | 近走レースコード |
 | `race_date` | string / null | いいえ | 開催日 |
-| `is_final_result` | boolean / null | いいえ |  |
-| `result_status_code` | string / null | いいえ |  |
-| `finish_position` | integer / null | いいえ | 着順 |
+| `racecourse_name` | string / null | いいえ | 競馬場名 |
+| `race_name` | string / null | いいえ | レース名 |
 | `distance_meters` | integer / null | いいえ | 距離。m |
 | `track_name` | string / null | いいえ | 走路名 |
+| `surface` | string / null | いいえ | 走路材質 |
+| `track_condition` | string / null | いいえ | 馬場状態 |
+| `finish_position` | integer / null | いいえ | 着順 |
+| `time_difference_seconds` | number / null | いいえ | 勝馬とのタイム差。秒 |
 | `last_three_furlongs_seconds` | number / null | いいえ | 上がり3ハロン。秒 |
+| `running_style` | string | いいえ | 正規化脚質 |
+| `is_final_result` | boolean / null | いいえ |  |
+| `result_status_code` | string / null | いいえ |  |
 
 </details>
 
@@ -2726,50 +3026,85 @@
 
 ### 36. `course_advantage_analyzer`
 
-**目的**: 指定コース条件の完了成績を集計する。
+**目的**: 指定コース（またはrace_codeのコース）の枠・脚質・4角位置・良/道悪別傾向を分析する。
 
-**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬・騎手・コースは現在までの完了実績、調教師2本は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
+**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬の履歴/実績・騎手・コース・調教師距離適性は現在までの完了実績、馬比較は馬マスターの現在収録値、調教師平地成績は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
 
-**注意事項**: 同じ場・距離・任意走路全体の集計。特定馬のコース適性を推定するツールではない。
+**注意事項**: race_codeのみ、またはracecourse_code+distance（+track_code）でコースを指定。完了実績から枠ゾーン・枠番・脚質・4角位置区分・良馬場対道悪の勝率/複勝率を集計する。特定馬の適性推定ではない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/course/advantage.py:72](../src/jvdata_bridge_mcp/tools/course/advantage.py#L72)
+**実装**: [src/jvdata_bridge_mcp/tools/course/advantage.py:322](../src/jvdata_bridge_mcp/tools/course/advantage.py#L322)
 
 **入力**
 
 | 項目 | 型 | 必須 / 省略時 | 説明 |
 |---|---|---|---|
-| `racecourse_code` | string | 必須 | 競馬場コード |
-| `distance` | integer | 必須 | 距離。メートル単位 |
+| `racecourse_code` | string | 省略可 / `""` | 競馬場コード（01..10）または競馬場名。race_code指定時は省略可 |
+| `distance` | integer | 省略可 / `0` | 距離（m）。race_code指定時は省略可 |
 | `race_code` | string | 省略可 / `""` | 予想対象のレースコード。省略は現在までの収録済み成績 |
-| `track_code` | string | 省略可 / `""` | 走路コード |
+| `track_code` | string | 省略可 / `""` | 走路コード。空文字またはrace_code指定時は自動・全走路 |
+| `lookback_days` | integer | 省略可 / `1825` | 遡及日数。0は全期間、既定1825（約5年） |
 
-**出力の概要**: advantages: レース数・出走/勝利/3着内・平均着順/単勝オッズ、boundary
+**出力の概要**: 対象コース情報、サンプルレース/出走数、枠ゾーン別・枠番別・脚質別・4角位置別・良/道悪別の出走/勝利/3着内/率、boundary
 
 **出力のトップレベル**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
 | `result_policy` | string | いいえ |  |
-| `advantages` | CourseAdvantageItem[] | はい | コース条件別の優位性 |
+| `race_code` | string / null | いいえ | 基準レースコード |
+| `lookback_days` | integer | はい | 集計遡及日数（0は全期間） |
+| `course` | CourseMetadata / null | いいえ | 対象コース基本情報 |
+| `by_frame_zone` | AdvantageBucket[] | いいえ | 枠ゾーン別成績（内/中/外） |
+| `by_frame` | AdvantageBucket[] | いいえ | 枠番別成績（1〜8枠） |
+| `by_running_style` | AdvantageBucket[] | いいえ | 脚質別成績 |
+| `by_fourth_corner_zone` | AdvantageBucket[] | いいえ | 4角位置ゾーン別成績 |
+| `ground_comparison` | object<string, GroundStyleSummary> | いいえ | 良馬場(dry)と道悪(wet)の比較 |
 | `boundary` | RaceBoundary / null | いいえ |  |
 
 <details>
-<summary>出力の入れ子定義（2型）</summary>
+<summary>出力の入れ子定義（4型）</summary>
 
-**`CourseAdvantageItem`**
+**`AdvantageBucket`**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
-| `racecourse_code` | string / null | いいえ | 競馬場コード |
-| `distance_meters` | integer / null | いいえ | 距離。m |
-| `track_code` | string / null | いいえ | 走路コード |
-| `race_count` | integer | はい | 対象レース数 |
+| `key` | string | はい | 区分キー |
+| `label` | string | はい | 表示名 |
 | `starts` | integer | はい | 出走数 |
 | `wins` | integer | はい | 勝利数 |
 | `top3_finishes` | integer | はい | 3着以内数 |
+| `win_rate` | number / null | いいえ | 勝率（0〜1） |
+| `top3_rate` | number / null | いいえ | 複勝率（0〜1） |
 | `average_finish_position` | number / null | いいえ | 平均着順 |
 | `average_win_odds` | number / null | いいえ | 平均単勝オッズ |
-| `race_code` | string / null | いいえ | 基準レースコード |
+
+**`CourseMetadata`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `racecourse_code` | string | はい | 競馬場コード |
+| `racecourse_name` | string / null | いいえ | 競馬場名 |
+| `distance_meters` | integer | はい | 距離。m |
+| `track_code` | string / null | いいえ | 走路コード |
+| `track_name` | string / null | いいえ | 走路名 |
+| `surface` | string | はい | 走路材質（turf/dirt/jump/unknown） |
+| `course_direction` | string / null | いいえ | 回り方向（left/right/straight） |
+| `course_layout` | string / null | いいえ | 内外回り |
+| `race_count` | integer | いいえ | 集計対象レース数 |
+| `starts` | integer | いいえ | 集計対象延べ出走数 |
+| `evidence_start_date` | string / null | いいえ | 集計開始日 |
+| `evidence_end_date` | string / null | いいえ | 集計終了日 |
+
+**`GroundStyleSummary`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `race_count` | integer | いいえ | レース数 |
+| `starts` | integer | いいえ | 出走数 |
+| `forward_top3_rate` | number / null | いいえ | 逃げ・先行馬の複勝率（0〜1） |
+| `closer_top3_rate` | number / null | いいえ | 差し・追込馬の複勝率（0〜1） |
+| `inner_frame_top3_rate` | number / null | いいえ | 内枠（1〜2枠）の複勝率（0〜1） |
+| `outer_frame_top3_rate` | number / null | いいえ | 外枠（7〜8枠）の複勝率（0〜1） |
 
 **`RaceBoundary`**
 
@@ -2789,51 +3124,97 @@
 
 ### 37. `course_distance_insight`
 
-**目的**: 指定コース・距離の時計と頭数を集計する。
+**目的**: 指定コース・距離（またはrace_codeの条件）の時計分布・ペース傾向・コースレコードを集計する。
 
-**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬・騎手・コースは現在までの完了実績、調教師2本は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
+**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬の履歴/実績・騎手・コース・調教師距離適性は現在までの完了実績、馬比較は馬マスターの現在収録値、調教師平地成績は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
 
-**注意事項**: 開催予定は実績件数へ含めず、完了結果だけを使う。
+**注意事項**: race_codeのみ、またはracecourse_code+distance（+track_code）で指定。完了結果だけを使い、馬場状態別の勝ち時計中央値・四分位と前後半3F差によるペース区分、保存レコードを返す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/course/distance_insight.py:70](../src/jvdata_bridge_mcp/tools/course/distance_insight.py#L70)
+**実装**: [src/jvdata_bridge_mcp/tools/course/distance_insight.py:255](../src/jvdata_bridge_mcp/tools/course/distance_insight.py#L255)
 
 **入力**
 
 | 項目 | 型 | 必須 / 省略時 | 説明 |
 |---|---|---|---|
-| `racecourse_code` | string | 必須 | 競馬場コード |
-| `distance` | integer | 必須 | 距離。メートル単位 |
-| `track_code` | string | 省略可 / `""` | 走路コード |
+| `racecourse_code` | string | 省略可 / `""` | 競馬場コード（01..10）または競馬場名。race_code指定時は省略可 |
+| `distance` | integer | 省略可 / `0` | 距離（m）。race_code指定時は省略可 |
+| `track_code` | string | 省略可 / `""` | 走路コード。空文字またはrace_code指定時は自動・全走路 |
 | `race_code` | string | 省略可 / `""` | 予想対象のレースコード。省略は現在までの収録済み成績 |
+| `lookback_days` | integer | 省略可 / `1825` | 遡及日数。0は全期間、既定1825（約5年） |
 
-**出力の概要**: insights: レース数・序盤/終盤平均時計・平均頭数・根拠期間、boundary
+**出力の概要**: 対象コース情報、前後半3F・上がり平均、ペース区分比率、馬場状態別勝ち時計（平均・中央値・P25）、コースレコード、boundary
 
 **出力のトップレベル**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
 | `result_policy` | string | いいえ |  |
-| `insights` | CourseDistanceInsightItem[] | はい | 距離別コース傾向 |
+| `race_code` | string / null | いいえ | 基準レースコード |
+| `lookback_days` | integer | はい | 集計遡及日数（0は全期間） |
+| `course` | CourseInsightSummary / null | いいえ | 対象コース概要 |
+| `pace_regimes` | PaceRegimeInsight[] | いいえ | ペース区分別の発生率と勝ち馬傾向 |
+| `benchmarks_by_ground` | GroundTimeBenchmark[] | いいえ | 馬場状態別の勝ちタイム・上がり基準 |
+| `course_records` | CourseRecordEntry[] | いいえ | 公式レコード一覧 |
 | `boundary` | RaceBoundary / null | いいえ |  |
 
 <details>
-<summary>出力の入れ子定義（2型）</summary>
+<summary>出力の入れ子定義（5型）</summary>
 
-**`CourseDistanceInsightItem`**
+**`CourseInsightSummary`**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
-| `racecourse_code` | string / null | いいえ | 競馬場コード |
+| `racecourse_code` | string | はい | 競馬場コード |
 | `racecourse_name` | string / null | いいえ | 競馬場名 |
-| `distance_meters` | integer / null | いいえ | 距離。m |
+| `distance_meters` | integer | はい | 距離。m |
 | `track_code` | string / null | いいえ | 走路コード |
 | `track_name` | string / null | いいえ | 走路名 |
+| `surface` | string | はい | 走路材質 |
+| `race_count` | integer | いいえ | 対象レース数 |
 | `evidence_start_date` | string / null | いいえ |  |
 | `evidence_end_date` | string / null | いいえ |  |
-| `race_count` | integer | はい | 対象レース数 |
 | `average_first_three_furlongs` | number / null | いいえ | 平均前半3ハロン。秒 |
 | `average_last_three_furlongs` | number / null | いいえ | 平均上がり3ハロン。秒 |
 | `average_starters` | number / null | いいえ | 平均出走頭数 |
+
+**`CourseRecordEntry`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `record_class` | string / null | いいえ | コース/G1区分 |
+| `record_type_name` | string / null | いいえ | レコード区分名 |
+| `record_time_seconds` | number / null | いいえ | レコードタイム。秒 |
+| `race_year` | integer / null | いいえ | 樹立年 |
+| `month_day` | string / null | いいえ | 樹立月日（MMDD） |
+| `race_name` | string / null | いいえ | レース名 |
+| `grade_name` | string / null | いいえ | グレード名 |
+| `ground` | string / null | いいえ | 馬場状態 |
+| `holder_horse_name` | string / null | いいえ | 保持馬名 |
+
+**`GroundTimeBenchmark`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `ground` | string | はい | 馬場状態（良/稍重/重/不良） |
+| `race_count` | integer | はい | 対象レース数 |
+| `avg_winning_time_seconds` | number / null | いいえ | 平均勝ちタイム。秒 |
+| `median_winning_time_seconds` | number / null | いいえ | 中央値勝ちタイム。秒 |
+| `fast_p25_winning_time_seconds` | number / null | いいえ | 上位25%好時計水準。秒 |
+| `avg_winner_last_3f` | number / null | いいえ | 勝ち馬平均上がり3F。秒 |
+
+**`PaceRegimeInsight`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `regime` | string | はい | ペース区分（high_pace / even_pace / slow_pace） |
+| `label` | string | はい | 日本語ラベル |
+| `race_count` | integer | はい | 該当レース数 |
+| `share` | number / null | いいえ | 構成比（0〜1） |
+| `avg_first_3f` | number / null | いいえ | 平均前半3F。秒 |
+| `avg_last_3f` | number / null | いいえ | 平均上がり3F。秒 |
+| `avg_winner_last_3f` | number / null | いいえ | 勝ち馬平均上がり3F。秒 |
+| `winner_forward_rate` | number / null | いいえ | 勝ち馬が逃げ・先行だった割合（0〜1） |
+| `winner_closer_rate` | number / null | いいえ | 勝ち馬が差し・追込だった割合（0〜1） |
 
 **`RaceBoundary`**
 
@@ -2859,7 +3240,7 @@
 
 **注意事項**: 分析当日より前と今日の同条件成績を重複なく分離する。小標本や能力・クラス・流れの影響を残すため、当日の恒常的な馬場バイアスと断定しない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/course/frame_style_stats.py:134](../src/jvdata_bridge_mcp/tools/course/frame_style_stats.py#L134)
+**実装**: [src/jvdata_bridge_mcp/tools/course/frame_style_stats.py:193](../src/jvdata_bridge_mcp/tools/course/frame_style_stats.py#L193)
 
 **入力**
 
@@ -2867,7 +3248,7 @@
 |---|---|---|---|
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 
-**出力の概要**: historical_stats/today_stats: 枠/脚質別成績・速報/確定件数、参照期間・各レース数・今日の根拠コード
+**出力の概要**: historical_stats/today_stats/today_same_surface_stats: 枠/脚質別出走・勝利・3着内・勝率/複勝率・速報/確定件数、参照期間・各レース数・今日の根拠コード
 
 **出力のトップレベル**
 
@@ -2878,11 +3259,14 @@
 | `analysis_at` | string | はい |  |
 | `historical_stats` | FrameStyleStatsItem[] | はい | 分析当日より前の枠・脚質別成績 |
 | `today_stats` | FrameStyleStatsItem[] | はい | 今日の対象・現在より前の完全結果による同条件成績 |
+| `today_same_surface_stats` | FrameStyleStatsItem[] | いいえ | 今日の同競馬場・同走路材質における先行完了レース全体の枠・脚質別成績 |
 | `historical_race_count` | integer | はい |  |
 | `today_race_count` | integer | はい |  |
+| `today_same_surface_race_count` | integer | いいえ |  |
 | `history_start_date` | string / null | いいえ |  |
 | `history_end_date` | string / null | いいえ |  |
 | `today_race_codes` | string[] | いいえ |  |
+| `today_same_surface_race_codes` | string[] | いいえ |  |
 | `cohort_policy` | string | いいえ |  |
 | `limitations` | string[] | いいえ |  |
 
@@ -2899,6 +3283,8 @@
 | `starts` | integer | はい | 出走数 |
 | `wins` | integer | はい | 勝利数 |
 | `top3_finishes` | integer | はい | 3着以内数 |
+| `win_rate` | number / null | いいえ | 勝率（0〜1） |
+| `top3_rate` | number / null | いいえ | 複勝率（0〜1） |
 | `provisional_starts` | integer | いいえ | 改訂可能な完全速報の出走数 |
 | `official_starts` | integer | いいえ | 公式確定結果の出走数 |
 | `finish_position_count` | integer | いいえ | 平均着順の有効件数 |
@@ -2910,13 +3296,13 @@
 
 ### 39. `race_training_evaluation`
 
-**目的**: 出走各馬の調教時計を自己内比較する。
+**目的**: 出走各馬の時計本追い切りと軽め調整を分離し、終い1Fと加速ラップ込みで自己内評価する。
 
 **日付基準**: 調教21日。対象開催日−21日を下限に、対象レースと現在時刻より前の品質有効な調教を取得。同じ日付の調教は実施時刻が分かるものだけを採用し、時刻不明を朝の調教と推測しない。21日間は現在日ではなく対象開催日から数える。
 
-**注意事項**: 時計の自己内相対評価。追い方/併せや好調確率を自動で補完しない。
+**注意事項**: 直近21日の調教をbreeze（時計本追い切り）とlight_conditioning（軽め調整）に分離し、週末や直前の軽め調整で本追い切り評価を減点しない。追い方/併せや好調確率は自動補完しない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/training/evaluation.py:229](../src/jvdata_bridge_mcp/tools/training/evaluation.py#L229)
+**実装**: [src/jvdata_bridge_mcp/tools/training/evaluation.py:284](../src/jvdata_bridge_mcp/tools/training/evaluation.py#L284)
 
 **入力**
 
@@ -2924,7 +3310,7 @@
 |---|---|---|---|
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 
-**出力の概要**: items: 馬別ランク・拠点・比較可能件数・欠測理由・状態推論の範囲
+**出力の概要**: items: 馬別ランク・本追い切り/軽め本数・最良4F/終い1F・ラップ加速区分・最終追切日/間隔・拠点・比較可能件数・欠測理由
 
 **出力のトップレベル**
 
@@ -2941,12 +3327,16 @@
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
-| `horse_number` | string | はい | 出走表上の馬番 |
+| `horse_number` | integer / null | いいえ | 出走表上の馬番（1〜18） |
 | `horse_name` | string | はい | 馬名 |
 | `ketto_toroku_bango` | string | はい | 競走馬登録番号 |
 | `training_center` | string / null | いいえ | 最新の比較可能な調教拠点 |
-| `rank` | string / null | いいえ | 自己内相対4F評価。A〜D、比較不能時はnull |
+| `rank` | string / null | いいえ | 追い切り基準の自己内相対4F評価。A〜D、比較不能時はnull |
 | `comparable_session_count` | integer | いいえ |  |
+| `breeze_count` | integer | いいえ | 直前21日の本追い切り本数（坂路<=58s / コース<=57s） |
+| `best_4f_seconds` | number / null | いいえ | 直前21日の最良4F時計（秒） |
+| `best_last_1f_seconds` | number / null | いいえ | 基準追い切りの終い1F（秒） |
+| `lap_profile` | string / null | いいえ | 終い2F→1Fの脚色（accelerating/even/decelerating） |
 | `missing_reason` | string / null | いいえ |  |
 | `fitness_inference` | string / null | いいえ |  |
 | `effort_and_pairing` | string | いいえ |  |
@@ -2963,18 +3353,18 @@
 
 **日付基準**: 調教21日。対象開催日−21日を下限に、対象レースと現在時刻より前の品質有効な調教を取得。同じ日付の調教は実施時刻が分かるものだけを採用し、時刻不明を朝の調教と推測しない。21日間は現在日ではなく対象開催日から数える。
 
-**注意事項**: combined_scoreは利用可能なcondition/trendの平均。limitは上位/下位表示数で、母集団の期間指定ではない。
+**注意事項**: 軽め調整を除いた本追い切り基準のcondition/trend平均でcombined_scoreを算出し、ranked_entriesに全馬順位、top_performers/needs_attentionにlimit件ずつの抽出結果を返す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/training/condition_summary.py:254](../src/jvdata_bridge_mcp/tools/training/condition_summary.py#L254)
+**実装**: [src/jvdata_bridge_mcp/tools/training/condition_summary.py:307](../src/jvdata_bridge_mcp/tools/training/condition_summary.py#L307)
 
 **入力**
 
 | 項目 | 型 | 必須 / 省略時 | 説明 |
 |---|---|---|---|
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
-| `limit` | integer | 省略可 / `100` | 上位・下位候補の最大件数 |
+| `limit` | integer | 省略可 / `100` | 上位候補およびranked_entriesの最大返却件数 |
 
-**出力の概要**: 平均/最高/最低・スコア帯分布・上位/下位候補・抽出規則・スコアの意味
+**出力の概要**: 平均/最高/最低・スコア帯分布・全馬順位（ranked_entries）・上位/下位候補（limit件）・抽出規則・スコアの意味
 
 **出力のトップレベル**
 
@@ -2985,8 +3375,9 @@
 | `highest_score` | number / null | いいえ | combined_scoreの最高値 |
 | `lowest_score` | number / null | いいえ | combined_scoreの最低値 |
 | `distribution` | object<string, integer> | はい | combined_score帯別件数 |
-| `high_performers` | object[] | はい | combined_score 8以上の上位馬 |
-| `low_performers` | object[] | はい | combined_score 3以下の下位馬 |
+| `high_performers` | object[] | はい | combined_score上位候補（>=6.0、最大limit件） |
+| `low_performers` | object[] | はい | combined_score <= 4.0の下位候補 |
+| `ranked_entries` | object[] | いいえ | score順の出走馬一覧（最大limit件） |
 | `selection` | object | はい | 候補抽出ルール |
 | `score_semantics` | string | はい | サマリー集計値と各馬のスコア項目の意味 |
 
@@ -3000,29 +3391,29 @@
 
 **注意事項**: race_codeは形式上省略可だが、有効な取得には対象コードが必要。all_horses=falseではhorse_numberが実行時必須。history_limit=0で21日内の全取得履歴を表示する。
 
-**実装**: [src/jvdata_bridge_mcp/tools/training/entry_detail.py:215](../src/jvdata_bridge_mcp/tools/training/entry_detail.py#L215)
+**実装**: [src/jvdata_bridge_mcp/tools/training/entry_detail.py:216](../src/jvdata_bridge_mcp/tools/training/entry_detail.py#L216)
 
 **入力**
 
 | 項目 | 型 | 必須 / 省略時 | 説明 |
 |---|---|---|---|
-| `horse_number` | string | 省略可 / `""` | 出走表上の馬番 |
+| `horse_number` | integer / string | 省略可 / `""` | 出走表上の馬番（1〜18、整数または文字列） |
 | `race_code` | string | 省略可 / `""` | 対象レースを識別する16桁のレースコード |
 | `all_horses` | boolean | 省略可 / `false` | 全出走馬を一括取得。この場合馬番は省略可能 |
 | `history_limit` | integer | 省略可 / `3` | 返す履歴数。0なら21日内を全件返す |
 
-**出力の概要**: 履歴・区間時計・最良時計・拠点/コース・自己内比較・有効件数・欠測、全頭時items
+**出力の概要**: 本追い切り/軽め区分とラップ加速区分付きの履歴・区間時計・最良時計・終い1F・拠点/コース・自己内比較・有効件数・欠測、全頭時items
 
 **出力のトップレベル**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
 | `race_code` | string | はい | レースコード |
-| `horse_number` | string | いいえ | 出走表上の馬番。一括取得時は空 |
-| `horse_name` | string | いいえ | 馬名。一括取得時は空 |
-| `condition_score` | number / null | いいえ | 自己内相対condition score。比較不能時はnull |
-| `trend_score` | number / null | いいえ | 自己内相対trend score。比較不足時は5 |
-| `best_times` | object<string, object> | いいえ | 直前期間における最良時計 |
+| `horse_number` | integer / null | いいえ | 出走表上の馬番（1〜18）。一括取得親オブジェクトではnull |
+| `horse_name` | string | いいえ | 馬名。一括取得親オブジェクトでは空 |
+| `condition_score` | number / null | いいえ | 本追い切り優先の自己内相対condition score |
+| `trend_score` | number / null | いいえ | 本追い切り優先の自己内相対trend score |
+| `best_times` | object<string, object> | いいえ | 直前期間における最良時計・追い切り |
 | `recent_history` | object[] | いいえ | 指定数の調教履歴 |
 | `score_semantics` | string | いいえ | condition/trend scoreの意味 |
 | `session_count` | integer | いいえ | 有効調教の件数。一括取得時は全頭の合計 |
@@ -3045,11 +3436,11 @@
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
 | `race_code` | string | はい | レースコード |
-| `horse_number` | string | いいえ | 出走表上の馬番。一括取得時は空 |
-| `horse_name` | string | いいえ | 馬名。一括取得時は空 |
-| `condition_score` | number / null | いいえ | 自己内相対condition score。比較不能時はnull |
-| `trend_score` | number / null | いいえ | 自己内相対trend score。比較不足時は5 |
-| `best_times` | object<string, object> | いいえ | 直前期間における最良時計 |
+| `horse_number` | integer / null | いいえ | 出走表上の馬番（1〜18）。一括取得親オブジェクトではnull |
+| `horse_name` | string | いいえ | 馬名。一括取得親オブジェクトでは空 |
+| `condition_score` | number / null | いいえ | 本追い切り優先の自己内相対condition score |
+| `trend_score` | number / null | いいえ | 本追い切り優先の自己内相対trend score |
+| `best_times` | object<string, object> | いいえ | 直前期間における最良時計・追い切り |
 | `recent_history` | object[] | いいえ | 指定数の調教履歴 |
 | `score_semantics` | string | いいえ | condition/trend scoreの意味 |
 | `session_count` | integer | いいえ | 有効調教の件数。一括取得時は全頭の合計 |
@@ -3067,13 +3458,13 @@
 
 ### 42. `training_intensity_analysis`
 
-**目的**: 調教本数と時計強度を整理する。
+**目的**: 坂路・コース別の基準で本追い切り本数と時計強度を整理する。
 
 **日付基準**: 調教21日。対象開催日−21日を下限に、対象レースと現在時刻より前の品質有効な調教を取得。同じ日付の調教は実施時刻が分かるものだけを採用し、時刻不明を朝の調教と推測しない。21日間は現在日ではなく対象開催日から数える。
 
-**注意事項**: 本数と有効4F時計による記述的スコアで、好走確率や仕上がりの保証ではない。
+**注意事項**: 坂路とウッド/芝/ダートコースで異なる時計閾値を使い、本追い切り本数・高速追切本数・終い1F鋭さから記述的強度スコアを算出する。好走確率や仕上がりの保証ではない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/training/intensity.py:136](../src/jvdata_bridge_mcp/tools/training/intensity.py#L136)
+**実装**: [src/jvdata_bridge_mcp/tools/training/intensity.py:185](../src/jvdata_bridge_mcp/tools/training/intensity.py#L185)
 
 **入力**
 
@@ -3081,7 +3472,7 @@
 |---|---|---|---|
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 
-**出力の概要**: items: 馬別本数・強度スコア/ラベル、score_semantics
+**出力の概要**: items: 馬別の総本数・本追い切り/軽め本数・最良4F/終い1F・ラップ加速区分・最終追切間隔・強度スコア/ラベル、score_semantics
 
 **出力のトップレベル**
 
@@ -3100,11 +3491,16 @@
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
-| `horse_number` | string | はい | 出走表上の馬番 |
+| `horse_number` | integer / null | いいえ | 出走表上の馬番（1〜18） |
 | `horse_name` | string | はい | 馬名 |
 | `intensity_score` | number / null | いいえ | 調教強度score。時計不足時はnull |
 | `intensity_label` | string / null | いいえ | 調教強度ラベル |
-| `session_count` | integer | はい | 直前21日の有効品質セッション数 |
+| `session_count` | integer | はい | 直前21日の有効品質セッション総数 |
+| `breeze_count` | integer | いいえ | 本追い切り（坂路<=58s/コース<=57s）本数 |
+| `light_count` | integer | いいえ | 軽め調整（15-15・キャンター等）本数 |
+| `best_4f_seconds` | number / null | いいえ | 直前21日の最良4F時計（秒） |
+| `best_last_1f_seconds` | number / null | いいえ | 直前21日の最速終い1F時計（秒） |
+| `has_acceleration_lap` | boolean | いいえ | 終い加速ラップの追い切りを含むか |
 
 </details>
 
@@ -3114,21 +3510,21 @@
 
 **目的**: 調教師の平地成績を取得する。
 
-**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬・騎手・コースは現在までの完了実績、調教師2本は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
+**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬の履歴/実績・騎手・コース・調教師距離適性は現在までの完了実績、馬比較は馬マスターの現在収録値、調教師平地成績は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
 
-**注意事項**: race_code指定時は対象年を基準に実出走から再集計。省略時はpeople_statisticsのcareer/current_year/previous_year原票区分を読むため、現在までの実出走再集計ではない。
+**注意事項**: race_code指定時は対象年を基準に実出走から再集計。省略時はpeople_statisticsのcareer/current_year/previous_year原票区分を読み、地方・海外招待調教師などで原票がない場合は実出走集計へフォールバックしてdata_source_noteに明記する。
 
-**実装**: [src/jvdata_bridge_mcp/tools/trainer/performance.py:66](../src/jvdata_bridge_mcp/tools/trainer/performance.py#L66)
+**実装**: [src/jvdata_bridge_mcp/tools/trainer/performance.py:79](../src/jvdata_bridge_mcp/tools/trainer/performance.py#L79)
 
 **入力**
 
 | 項目 | 型 | 必須 / 省略時 | 説明 |
 |---|---|---|---|
 | `trainer_code` | string | 必須 | 調教師コード |
-| `period` | string | 省略可 / `"career"` |  |
+| `period` | string | 省略可 / `"career"` | career / current_year / previous_year |
 | `race_code` | string | 省略可 / `""` | 予想対象のレースコード。省略は現在までの収録済み成績 |
 
-**出力の概要**: performances: プロフィール・出走/勝利/3着内・賞金・速報数、集計範囲/period/boundary
+**出力の概要**: performances: プロフィール・出走/勝利/3着内・勝率/複勝率・賞金・速報数・data_source_note、集計範囲/period/boundary
 
 **出力のトップレベル**
 
@@ -3167,7 +3563,10 @@
 | `starts` | integer | はい | 出走数 |
 | `wins` | integer | はい | 勝利数 |
 | `top3_finishes` | integer | はい | 3着以内数 |
+| `win_rate` | number / null | いいえ | 勝率（0〜1） |
+| `top3_rate` | number / null | いいえ | 複勝率（0〜1） |
 | `flat_prize_money_yen` | integer / null | いいえ | 平地賞金。円 |
+| `note` | string / null | いいえ | 招待調教師や対象期間未出走に関する補足 |
 
 </details>
 
@@ -3179,9 +3578,9 @@
 
 **日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
-**注意事項**: 同じ調教師をまとめ、対象レース以前の完了実出走から集計する。
+**注意事項**: 同じ調教師を1クエリでまとめ、対象レース前の完了実出走から通算成績と直近1年（365日）成績を集計する。
 
-**実装**: [src/jvdata_bridge_mcp/tools/trainer/compare.py:68](../src/jvdata_bridge_mcp/tools/trainer/compare.py#L68)
+**実装**: [src/jvdata_bridge_mcp/tools/trainer/compare.py:108](../src/jvdata_bridge_mcp/tools/trainer/compare.py#L108)
 
 **入力**
 
@@ -3189,7 +3588,7 @@
 |---|---|---|---|
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 
-**出力の概要**: trainers: 調教師別の出走・勝利・3着内・出走別賞金合計
+**出力の概要**: trainers: 管理出走馬番リスト・通算および直近1年の出走/勝利/3着内/勝率/複勝率・出走別賞金合計
 
 **出力のトップレベル**
 
@@ -3207,9 +3606,15 @@
 |---|---|---|---|
 | `trainer_code` | string | はい | 調教師コード |
 | `trainer_name` | string / null | いいえ | 調教師名 |
-| `starts` | integer | はい | 出走数 |
-| `wins` | integer | はい | 勝利数 |
-| `top3_finishes` | integer | はい | 3着以内数 |
+| `affiliation_name` | string / null | いいえ | 所属（美浦/栗東/招待等） |
+| `horse_numbers` | integer[] | いいえ | 管理出走馬の馬番一覧 |
+| `starts` | integer | はい | 過去5年のJRA出走数 |
+| `wins` | integer | はい | 過去5年の勝利数 |
+| `top3_finishes` | integer | はい | 過去5年の3着以内数 |
+| `win_rate` | number / null | いいえ | 勝率（0〜1） |
+| `top3_rate` | number / null | いいえ | 複勝率（0〜1） |
+| `recent_1y_starts` | integer | いいえ | 直近1年の出走数 |
+| `recent_1y_top3_rate` | number / null | いいえ | 直近1年の複勝率（0〜1） |
 | `earned_prize_money_yen` | integer / null | いいえ | 獲得賞金。円 |
 
 </details>
@@ -3220,23 +3625,23 @@
 
 **目的**: 調教師の走路・距離帯成績を確認する。
 
-**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬・騎手・コースは現在までの完了実績、調教師2本は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
+**日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬の履歴/実績・騎手・コース・調教師距離適性は現在までの完了実績、馬比較は馬マスターの現在収録値、調教師平地成績は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
 
-**注意事項**: race_code指定時は実出走から再集計。省略時はpeople_statisticsの原票区分。距離帯は粗く、短距離とマイルはいずれも1600m以下を使う。
+**注意事項**: 実出走（race_cards + entry_performances）から走路と4距離帯（短距離<=1400m、マイル1401〜1800m、中距離1801〜2200m、長距離>=2201m、またはallで全4区分）を集計する。race_code指定時は対象レース前の境界を適用する。
 
-**実装**: [src/jvdata_bridge_mcp/tools/trainer/distance_specialty.py:83](../src/jvdata_bridge_mcp/tools/trainer/distance_specialty.py#L83)
+**実装**: [src/jvdata_bridge_mcp/tools/trainer/distance_specialty.py:124](../src/jvdata_bridge_mcp/tools/trainer/distance_specialty.py#L124)
 
 **入力**
 
 | 項目 | 型 | 必須 / 省略時 | 説明 |
 |---|---|---|---|
-| `distance_category` | string | 必須 | 距離区分 |
-| `track_type` | string | 必須 | 芝・ダートなどの走路種別 |
+| `distance_category` | string | 必須 | 距離区分（短距離<=1400m / マイル1401-1800m / 中距離1801-2200m / 長距離>=2201m / all） |
+| `track_type` | string | 必須 | 走路種別（芝 または ダート） |
 | `trainer_code` | string | 必須 | 調教師コード |
-| `period` | string | 省略可 / `"career"` |  |
+| `period` | string | 省略可 / `"career"` | career / current_year / previous_year |
 | `race_code` | string | 省略可 / `""` | 予想対象のレースコード。省略は現在までの収録済み成績 |
 
-**出力の概要**: specialties: 距離帯別の出走/勝利/3着内・速報数、集計範囲/period/boundary
+**出力の概要**: specialties: 距離帯別の距離範囲・出走/勝利/3着内・勝率/複勝率・速報数、集計範囲/period/boundary
 
 **出力のトップレベル**
 
@@ -3268,12 +3673,15 @@
 |---|---|---|---|
 | `trainer_code` | string | はい | 調教師コード |
 | `trainer_name` | string / null | いいえ | 調教師名 |
+| `distance_category` | string / null | いいえ | 距離区分名 |
 | `distance_band_code` | string / null | いいえ | 距離帯コード |
 | `track_type` | string / null | いいえ | 走路種別 |
 | `provisional_starts` | integer | いいえ |  |
 | `starts` | integer | はい | 出走数 |
 | `wins` | integer | はい | 勝利数 |
 | `top3_finishes` | integer | はい | 3着以内数 |
+| `win_rate` | number / null | いいえ | 勝率（0〜1） |
+| `top3_rate` | number / null | いいえ | 複勝率（0〜1） |
 | `flat_prize_money_yen` | integer / null | いいえ | 平地賞金。円 |
 
 </details>
