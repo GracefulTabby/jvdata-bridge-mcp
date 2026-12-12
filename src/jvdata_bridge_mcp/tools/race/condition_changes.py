@@ -60,8 +60,20 @@ class RaceConditionChanges(BaseModel):
     racecourse: ConditionValueChange = Field(description="競馬場変更")
     race_class: RaceClassChange = Field(description="クラス変更")
     track_condition: ConditionValueChange = Field(description="馬場状態変更")
+    frame: ConditionValueChange = Field(
+        default_factory=ConditionValueChange,
+        description="枠番変更（負=内枠替わり、正=外枠替わり）",
+    )
     interval_days: int | None = Field(default=None, description="前走からの間隔。日")
     interval_category: str | None = Field(default=None, description="間隔区分")
+    starts_in_current_campaign: int | None = Field(
+        default=None,
+        description="60日以上の収録JRA間隔を区切りとした今シリーズ出走順（1=間隔明け初戦、2=叩き2走目）",
+    )
+    condition_shock_tags: list[str] = Field(
+        default_factory=list,
+        description="前走比の条件変化・ローテ記述タグ（距離短縮/延長、芝ダ替わり、内外枠替わり、叩きN走目等）",
+    )
     jockey_changed: bool | None = Field(default=None, description="騎手が変わったか")
     assigned_weight_change: float | None = Field(default=None, description="負担重量の変更。kg")
     assigned_weight_comparable: bool | None = None
@@ -74,6 +86,7 @@ class RaceCurrentConditions(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    frame_number: int | None = Field(default=None, description="今回の枠番")
     jockey_name: str | None = Field(default=None, description="今回の騎手")
     trainer_name: str | None = Field(default=None, description="今回の調教師")
     assigned_weight: float | None = Field(default=None, description="今回の負担重量。kg")
@@ -144,6 +157,7 @@ class RaceLastStart(BaseModel):
     distance: int | None = Field(default=None, description="前走距離。m")
     track_condition: str | None = Field(default=None, description="前走馬場状態")
     field_size: int | None = Field(default=None, description="前走の分析対象頭数")
+    frame_number: int | None = Field(default=None, description="前走枠番")
     finish_position: FinishPositionFact = Field(description="前走着順")
     popularity: int | None = Field(default=None, description="前走単勝人気")
     win_odds: float | None = Field(default=None, description="前走単勝オッズ")
@@ -450,6 +464,7 @@ WITH race_context AS MATERIALIZED (
 ), target_cards AS MATERIALIZED (
     SELECT DISTINCT ON (c.race_id, c.horse_number)
         c.race_id,
+        c.frame_number,
         c.horse_number,
         c.horse_id,
         c.horse_name,
@@ -508,6 +523,7 @@ WITH race_context AS MATERIALIZED (
     SELECT DISTINCT ON (c2.race_id, c2.horse_id)
         c2.race_id,
         c2.horse_id,
+        c2.frame_number,
         c2.horse_age,
         c2.jockey_name,
         c2.trainer_name,
@@ -523,6 +539,7 @@ WITH race_context AS MATERIALIZED (
         history_class.class_name AS previous_class_name, history_class.class_fact AS previous_class_fact,
         CASE WHEN h.track_name LIKE '%芝%' THEN pr.turf_condition_name ELSE pr.dirt_condition_name END AS previous_track_condition,
         COALESCE(pr.starters, pr.registered_horses) AS previous_field_size,
+        previous_card.frame_number AS previous_frame_number,
         previous_card.jockey_name AS previous_jockey_name,
         previous_card.trainer_name AS previous_trainer_name,
         previous_card.assigned_weight_kg AS previous_assigned_weight,
@@ -550,6 +567,7 @@ WITH race_context AS MATERIALIZED (
         MAX(h.previous_class_name) FILTER (WHERE h.run_index = 1) AS previous_class_name,
         MAX(h.previous_track_condition) FILTER (WHERE h.run_index = 1) AS previous_track_condition,
         MAX(h.previous_field_size) FILTER (WHERE h.run_index = 1) AS previous_field_size,
+        MAX(h.previous_frame_number) FILTER (WHERE h.run_index = 1) AS previous_frame_number,
         MAX(h.finish_position) FILTER (WHERE h.run_index = 1) AS previous_finish_position,
         MAX(h.final_win_odds) FILTER (WHERE h.run_index = 1) AS previous_win_odds,
         MAX(h.final_win_popularity) FILTER (WHERE h.run_index = 1) AS previous_popularity,
@@ -593,6 +611,7 @@ SELECT
     NULL::text AS current_track_condition,
     rc.registered_horses AS declared_entry_count,
     NULL::int AS starter_count,
+    t.frame_number AS current_frame_number,
     t.horse_number,
     t.horse_id,
     t.horse_name,
@@ -609,6 +628,7 @@ SELECT
     history.previous_class_name, history.previous_class_fact,
     history.previous_track_condition,
     history.previous_field_size,
+    history.previous_frame_number,
     history.previous_finish_position,
     history.previous_win_odds,
     history.previous_popularity,
@@ -625,6 +645,7 @@ SELECT
     history.previous_body_weight,
     history.previous_body_weight_change,
     COALESCE(history.recent_contexts, '[]'::jsonb) AS recent_contexts,
+    campaign.prior_campaign_starts,
     career.facts AS career
 FROM target_cards AS t
 CROSS JOIN race_context AS rc
@@ -632,6 +653,22 @@ CROSS JOIN race_context AS rc
 LEFT JOIN history_summary AS history
   ON history.target_horse_number = t.horse_number
  AND history.target_horse_id = t.horse_id
+LEFT JOIN LATERAL (
+    SELECT COALESCE(
+        MIN(g.run_index) FILTER (WHERE g.older_race_date IS NOT NULL AND (g.race_date - g.older_race_date) >= 60),
+        NULLIF(COUNT(*), 0)
+    )::int AS prior_campaign_starts
+    FROM (
+        SELECT
+            er.run_index,
+            er.race_date,
+            LEAD(er.race_date) OVER (ORDER BY er.run_index) AS older_race_date
+        FROM eligible_runs AS er
+        WHERE er.target_horse_id = t.horse_id
+          AND er.race_id <> :race_code
+          AND substring(er.race_id FROM 9 FOR 2) BETWEEN '01' AND '10'
+    ) AS g
+) AS campaign ON TRUE
 LEFT JOIN LATERAL (
     SELECT jsonb_build_object(
         'scope', 'stored_complete_jra_before_target_and_now; provisional_can_be_revised',
@@ -698,6 +735,7 @@ def _make_last_start(row: dict[str, object]) -> RaceLastStart | None:
         distance=int(row["previous_distance"]) if row.get("previous_distance") is not None else None,
         track_condition=row.get("previous_track_condition"),
         field_size=int(row["previous_field_size"]) if row.get("previous_field_size") is not None else None,
+        frame_number=int(row["previous_frame_number"]) if row.get("previous_frame_number") is not None else None,
         finish_position=FinishPositionFact(
             raw=finish_raw,
             value=finish_value,
@@ -796,6 +834,70 @@ def _build_condition_changes(row: dict[str, object], previous: RaceLastStart | N
         if previous is None
         else clean_person_name(row.get("current_jockey_name")) != clean_person_name(previous.jockey_name)
     )
+    current_frame = int(row["current_frame_number"]) if row.get("current_frame_number") is not None else None
+    previous_frame = previous.frame_number if previous else None
+    frame_delta = (
+        current_frame - previous_frame if current_frame is not None and previous_frame is not None else None
+    )
+    frame_direction = (
+        "内枠替わり"
+        if frame_delta is not None and frame_delta < 0
+        else "外枠替わり"
+        if frame_delta is not None and frame_delta > 0
+        else "同枠"
+        if frame_delta == 0
+        else None
+    )
+    prior_campaign_starts = (
+        int(row["prior_campaign_starts"]) if row.get("prior_campaign_starts") is not None else None
+    )
+    if previous is None and "prior_campaign_starts" in row:
+        starts_in_campaign: int | None = 1
+    elif interval_days is not None and interval_days >= 60:
+        starts_in_campaign = 1
+    elif interval_days is not None and prior_campaign_starts is not None:
+        starts_in_campaign = prior_campaign_starts + 1
+    else:
+        starts_in_campaign = None
+
+    shock_tags: list[str] = []
+    if comparable is True:
+        if delta is not None and delta <= -200:
+            shock_tags.append("distance_shortening_200m_plus")
+        elif delta is not None and delta >= 200:
+            shock_tags.append("distance_extension_200m_plus")
+        if current_parts["material"] == "ダート" and previous_parts["material"] == "芝":
+            shock_tags.append("surface_switch_turf_to_dirt")
+        elif current_parts["material"] == "芝" and previous_parts["material"] == "ダート":
+            shock_tags.append("surface_switch_dirt_to_turf")
+        if weight_change is not None and weight_change <= -2.0:
+            shock_tags.append("weight_drop_2kg_plus")
+    if current_frame is not None and previous_frame is not None:
+        if previous_frame >= 5 and current_frame <= 2:
+            shock_tags.append("outer_to_inner_frame_shift")
+        elif previous_frame <= 4 and current_frame >= 7:
+            shock_tags.append("inner_to_outer_frame_shift")
+    if interval_days is not None and interval_days >= 60:
+        shock_tags.append("first_run_after_60d_jra_gap")
+    elif starts_in_campaign == 2:
+        shock_tags.append("second_run_after_60d_jra_gap")
+    elif starts_in_campaign is not None and starts_in_campaign >= 6:
+        shock_tags.append("extended_campaign_6plus_runs")
+    if (
+        interval_days is not None
+        and interval_days <= 21
+        and previous is not None
+        and previous.time_difference.seconds is not None
+        and previous.time_difference.seconds <= 0.2
+    ):
+        shock_tags.append("tight_turnaround_after_close_effort")
+    career_facts = row.get("career")
+    if isinstance(career_facts, dict) and career_facts.get("stored_jra_starts", 0):
+        if career_facts.get("same_surface_starts") == 0:
+            shock_tags.append("first_stored_jra_surface")
+        elif career_facts.get("same_surface_distance_starts") == 0:
+            shock_tags.append("first_stored_jra_surface_distance")
+
     return RaceConditionChanges(
         distance=ConditionValueChange(
             current=current_distance,
@@ -812,8 +914,17 @@ def _build_condition_changes(row: dict[str, object], previous: RaceLastStart | N
         racecourse=_value_change(current_course, previous_course),
         race_class=RaceClassChange(**class_change),
         track_condition=_value_change(current_condition, previous_condition),
+        frame=ConditionValueChange(
+            current=current_frame,
+            previous=previous_frame,
+            delta=frame_delta,
+            direction=frame_direction,
+            changed=(frame_delta != 0 if frame_delta is not None else None),
+        ),
         interval_days=interval_days,
         interval_category=_interval_category(interval_days),
+        starts_in_current_campaign=starts_in_campaign,
+        condition_shock_tags=shock_tags,
         jockey_changed=jockey_changed,
         assigned_weight_change=weight_change,
         assigned_weight_comparable=comparable,
@@ -878,6 +989,9 @@ def build_race_condition_change_facts_tool(database: JvDataDatabase) -> Callable
                     horse_id=str(row["horse_id"]),
                     current_conditions=RaceCurrentConditions(
                         class_fact=row.get("current_class_fact"),
+                        frame_number=(
+                            int(row["current_frame_number"]) if row.get("current_frame_number") is not None else None
+                        ),
                         jockey_name=clean_person_name(row.get("current_jockey_name")),
                         trainer_name=clean_person_name(row.get("current_trainer_name")),
                         assigned_weight=(

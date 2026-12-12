@@ -11,7 +11,15 @@ from jvdata_bridge_mcp.tools._result_policy import ResultScope, include_provisio
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
 from jvdata_bridge_mcp.tools._text import clean_person_name, clean_sentinel_name, relevant_track_condition
 from jvdata_bridge_mcp.tools.pace._normalization import normalized_running_style_sql
-from jvdata_bridge_mcp.tools.race._laps import lap_segment_lengths, lap_window_comparison, opening_segment_meters
+from jvdata_bridge_mcp.tools.race._laps import (
+    classify_lap_regime,
+    compute_pci,
+    compute_rpci,
+    final_furlong_deceleration,
+    lap_segment_lengths,
+    lap_window_comparison,
+    opening_segment_meters,
+)
 from jvdata_bridge_mcp.tools.race._ledger import runner_status
 
 RaceCode = Annotated[str, Field(description="対象レースを識別する16桁のレースコード")]
@@ -30,6 +38,15 @@ class RaceLaps(BaseModel):
         default=None, description="前3F-後3F（同距離600m窓が比較可能な場合のみ。負=前傾ハイペース、正=スロー）"
     )
     pace_regime: str | None = Field(default=None, description="high/even/slow（前後600m比較可能な平地のみ）")
+    rpci: float | None = Field(
+        default=None, description="レース全体のRPCI（52超=瞬発力戦、48未満=持続消耗戦）"
+    )
+    lap_regime: str | None = Field(
+        default=None, description="RPCIに基づくラップ構造（sustained_pace / balanced_pace / closing_sprint）"
+    )
+    final_furlong_deceleration_seconds: float | None = Field(
+        default=None, description="ラスト1F減速幅（L1-L2秒。負値=終盤加速ラップ、正値=減速ラップ）"
+    )
     lap_times: list[float] = Field(default_factory=list, description="区間ごとのラップ。秒")
     lap_segment_lengths_meters: list[int] | None = None
     front_three_segment_meters: int | None = None
@@ -112,6 +129,7 @@ class RaceEvidenceItem(BaseModel):
     time_difference: TimeDifferenceFact = Field(description="勝ち馬とのタイム差")
     margin_name: str | None = Field(default=None, description="着差表記")
     last_3f: float | None = Field(default=None, description="上がり3ハロン。秒")
+    pci: float | None = Field(default=None, description="個体PCI（平地完走馬のみ）")
     corner_positions: CornerPositionsFact = Field(description="各コーナー通過順位")
     running_style: str | None = Field(default=None, description="正規化脚質")
     final_win_odds: float | None = Field(default=None, description="確定単勝オッズ")
@@ -304,6 +322,10 @@ def _make_item(row: dict[str, object]) -> RaceEvidenceItem:
         else "not_confirmed"
     )
     excluded = finish_status not in {"available", "provisional"}
+    last_3f_val = float(row["last_3f"]) if row.get("last_3f") is not None else None
+    dist_val = int(row["distance"]) if row.get("distance") is not None else None
+    t_code = str(row["track_code"]) if row.get("track_code") is not None else None
+    pci_val = compute_pci(dist_val, elapsed, last_3f_val, t_code) if not excluded else None
     return RaceEvidenceItem(
         frame_number=int(row["frame_number"]) if row.get("frame_number") is not None else None,
         horse_number=int(row["horse_number"]),
@@ -342,7 +364,8 @@ def _make_item(row: dict[str, object]) -> RaceEvidenceItem:
             seconds=difference,
         ),
         margin_name=clean_sentinel_name(row.get("margin_name")),
-        last_3f=float(row["last_3f"]) if row.get("last_3f") is not None else None,
+        last_3f=last_3f_val,
+        pci=pci_val,
         corner_positions=CornerPositionsFact(
             first_corner=int(row["corner_1_position"]) if row.get("corner_1_position") is not None else None,
             second_corner=int(row["corner_2_position"]) if row.get("corner_2_position") is not None else None,
@@ -387,6 +410,24 @@ def build_race_evidence_collector_tool(database: JvDataDatabase) -> Callable[...
             ):
                 pace_diff = round(front_3f - back_3f, 2)
                 pace_regime = "high" if pace_diff <= -1.0 else "slow" if pace_diff >= 1.0 else "even"
+            lap_times_clean = [float(value) for value in lap_row.get("lap_times", [])]
+            dist_val = int(lap_row["distance"]) if lap_row.get("distance") is not None else None
+            t_code_val = str(lap_row["track_code"]) if lap_row.get("track_code") is not None else None
+            winner_elapsed = next(
+                (
+                    float(r["elapsed_seconds"])
+                    for r in rows
+                    if r.get("finish_position") == 1 and r.get("elapsed_seconds") is not None
+                ),
+                None,
+            )
+            rpci_val = compute_rpci(
+                dist_val,
+                t_code_val,
+                lap_times_clean,
+                winning_time_seconds=winner_elapsed,
+                back_3f_seconds=back_3f,
+            )
             laps = RaceLaps(
                 front_3f=front_3f,
                 front_4f=float(lap_row["front_4f"]) if lap_row.get("front_4f") is not None else None,
@@ -394,7 +435,12 @@ def build_race_evidence_collector_tool(database: JvDataDatabase) -> Callable[...
                 back_4f=float(lap_row["back_4f"]) if lap_row.get("back_4f") is not None else None,
                 pace_diff_3f_seconds=pace_diff,
                 pace_regime=pace_regime,
-                lap_times=[float(value) for value in lap_row.get("lap_times", [])],
+                rpci=rpci_val,
+                lap_regime=classify_lap_regime(rpci_val),
+                final_furlong_deceleration_seconds=final_furlong_deceleration(
+                    dist_val, t_code_val, lap_times_clean
+                ),
+                lap_times=lap_times_clean,
                 lap_segment_lengths_meters=lap_segment_lengths(lap_row.get("distance"), lap_row.get("track_code")),
                 lap_windows={
                     "three": three_window,
