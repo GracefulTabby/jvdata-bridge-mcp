@@ -27,7 +27,9 @@ def normalize_http_path(raw_value: str | None) -> str:
         return DEFAULT_HTTP_PATH
     path = raw_value.strip()
     if not path.startswith("/") or any(char.isspace() or char in "?#" for char in path):
-        raise JvDataConfigurationError(f"{ENV_PREFIX}HTTP_PATH must start with '/' and contain no whitespace, '?' or '#'")
+        raise JvDataConfigurationError(
+            f"{ENV_PREFIX}HTTP_PATH must start with '/' and contain no whitespace, '?' or '#'"
+        )
     if len(path) > 1:
         path = path.rstrip("/")
     if path in ("", "/health"):

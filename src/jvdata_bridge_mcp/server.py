@@ -176,6 +176,7 @@ def run_server(
     if transport == "stdio":
         run_async(server.run_stdio_async)
     elif transport == "streamable-http":
+
         async def serve_http() -> None:
             import uvicorn
 
