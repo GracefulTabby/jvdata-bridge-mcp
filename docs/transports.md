@@ -67,11 +67,18 @@ docker compose up --build -d
 `http://127.0.0.1:8080/mcp`、health endpointは`http://127.0.0.1:8080/health`です。
 ホスト上のPostgreSQLへ接続する場合、DBホストには`host.docker.internal`を指定します。
 
-### Nginx Proxy Managerでの公開
+### リバースプロキシ経由での個人専用リモート接続（Nginx Proxy Manager等）
 
-Docker Composeは`8080:8080`でポートを公開するため、Nginx Proxy Managerから
-DockerホストのIPアドレスとポート`8080`へ転送できます。
-次の設定で認証なしのHTTPSエンドポイントを公開します。ドメインは実際の公開用ドメインに置き換えてください。
+> ⚠️ **JRA-VAN DataLab. 利用規約の遵守（必須）**
+> 外部ネットワーク経由で接続する場合も、利用は必ず **JRA-VAN DataLab. 契約者ご本人の私的利用の範囲** に限定してください。第三者がアクセス可能な無認証状態での一般公開は禁止されています。また、接続先の生成AIサービス側では入力データが学習等に利用されない設定（オプトアウト設定）を有効にしてください。
+
+リモートMCPクライアント（ChatGPT等）からHTTPS経由で個人接続する場合は、以下のいずれか（または併用）で第三者のアクセスを必ず遮断します。
+
+- **リバースプロキシ側の認証・送信元制限**: Access List（IP制限・認証）や OAuth 2.1 プロキシを設定する。
+- **Bearer トークン認証**: Bearer ヘッダーを送れるクライアントでは `.env` に `JVDATA_BRIDGE_MCP_HTTP_BEARER_TOKEN` を設定する。
+- **秘密エンドポイントパス**: 固定 Bearer ヘッダーを送れないリモートコネクタ（ChatGPT のカスタムMCP等）では、`.env` に推測不能な高エントロピーのパス（例: `JVDATA_BRIDGE_MCP_HTTP_PATH=/mcp/<64文字以上の乱数>`）を設定する。この場合、既定の `/mcp` へのアクセスは `404` となり、秘密パス以外のアクセスログ出力も抑止されます。
+
+Docker Composeは`8080:8080`でポートを割り当てるため、Nginx Proxy ManagerからDockerホストのIPアドレスとポート`8080`へHTTPS終端付きで転送できます。ドメインは実際の個人用ドメインに置き換えてください。
 
 | Proxy Hostの設定 | 値 |
 | --- | --- |
@@ -79,16 +86,15 @@ DockerホストのIPアドレスとポート`8080`へ転送できます。
 | Scheme | `http` |
 | Forward Hostname / IP | Nginx Proxy Managerから到達できるDockerホストのIPアドレス |
 | Forward Port | `8080` |
-| Access List | `Publicly Accessible` |
+| Access List | 送信元制限・認証を設定（または `JVDATA_BRIDGE_MCP_HTTP_PATH` / `JVDATA_BRIDGE_MCP_HTTP_BEARER_TOKEN` で保護） |
 | Cache Assets | OFF |
 | Websockets Support | OFF（Streamable HTTPでは不要） |
 
 Nginx Proxy Managerもコンテナで動かす場合、その`127.0.0.1`はNginx Proxy Manager自身を指します。
 Forward Hostname / IPにはDockerホストのLANアドレスなど、Nginx Proxy Managerから到達できるアドレスを指定してください。
 
-SSLタブで公開用ドメインの証明書を設定し、Force SSLをONにします。
-Advancedタブには次を追加します。SSEを含むStreamable HTTPの応答をバッファせず逐次転送し、
-長時間の応答待ちにも対応します。
+SSLタブでドメインの証明書を設定し、Force SSLをONにします。
+Advancedタブには次を追加します。SSEを含むStreamable HTTPの応答をバッファせず逐次転送し、長時間の応答待ちにも対応します。
 
 ```nginx
 proxy_http_version 1.1;
@@ -98,8 +104,7 @@ proxy_read_timeout 3600s;
 proxy_send_timeout 3600s;
 ```
 
-MCPクライアントには`https://mcp.example.com/mcp`を登録します。
-`/mcp`のパスはそのまま転送します。MCPサーバーは認証なしで動作し、TLS終端はNginx Proxy Managerが担当します。
+MCPクライアントには `https://mcp.example.com<設定したHTTP_PATH>`（秘密パス使用時は `https://mcp.example.com/mcp/<乱数>`）を登録します。
 
 参考: [Nginx Proxy Managerの設定テンプレート](https://github.com/NginxProxyManager/nginx-proxy-manager/blob/develop/backend/templates/proxy_host.conf)、
 [NGINXのproxy_buffering設定](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_buffering)。

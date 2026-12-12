@@ -35,6 +35,13 @@ DB接続・クエリ設定は `JVDATA_BRIDGE_MCP_` 接頭辞を持つ環境変�
 | `JVDATA_BRIDGE_MCP_COMMAND_TIMEOUT_SECONDS` | `60` | クエリ実行の既定タイムアウト (秒)。個別ツールの指定があればそちらを使用 |
 | `JVDATA_BRIDGE_MCP_MAX_ROWS` | `200` | `custom_sql` の標準取得上限（絶対上限: `1000`） |
 
+### 3. Streamable HTTP アクセス保護
+
+| 環境変数 | 既定値 | 説明 |
+| --- | --- | --- |
+| `JVDATA_BRIDGE_MCP_HTTP_PATH` | `/mcp` | Streamable HTTP のエンドポイントパス（秘密パス `/mcp/<乱数>` 指定可、`/health` 不可） |
+| `JVDATA_BRIDGE_MCP_HTTP_BEARER_TOKEN` | — | 設定時、`/health` 以外の HTTP リクエストに `Authorization: Bearer <token>` を必須化 |
+
 ---
 
 ## `doctor` による動作診断
