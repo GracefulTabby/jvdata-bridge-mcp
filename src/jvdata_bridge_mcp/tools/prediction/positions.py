@@ -130,45 +130,60 @@ WITH target_cards AS MATERIALIZED (
       AND c.horse_number IS NOT NULL
 
     ORDER BY c.race_id, c.horse_number, c.horse_id
+), horse_history AS MATERIALIZED (
+    SELECT
+        c.horse_number,
+        h.history_race_date,
+        h.history_race_id,
+        h.history_track_code,
+        h.history_distance_meters,
+        h.early_position,
+        h.fourth_position,
+        h.early_corner_number
+    FROM target_cards AS c
+    LEFT JOIN LATERAL (
+        SELECT
+            h.race_date AS history_race_date,
+            h.race_id AS history_race_id,
+            h.track_code AS history_track_code,
+            h.distance_meters AS history_distance_meters,
+            COALESCE(h.corner_1_position, h.corner_2_position,
+                     h.corner_3_position, h.corner_4_position) AS early_position,
+            CASE WHEN h.corner_1_position IS NOT NULL THEN 1 WHEN h.corner_2_position IS NOT NULL THEN 2
+                 WHEN h.corner_3_position IS NOT NULL THEN 3 ELSE 4 END AS early_corner_number,
+            h.corner_4_position AS fourth_position
+        FROM jv_mart.horse_runs AS h
+        WHERE h.horse_id = c.horse_id
+          AND h.race_date < {_HISTORICAL_CUTOFF_DATE}
+          AND h.is_final_result AND h.is_complete_result
+          AND h.is_starter AND h.is_finisher
+          AND LEFT(COALESCE(h.track_code, ''), 1) IN ('1', '2')
+          AND COALESCE(h.corner_1_position, h.corner_2_position,
+                       h.corner_3_position, h.corner_4_position) IS NOT NULL
+          AND h.corner_4_position IS NOT NULL
+        ORDER BY h.race_date DESC, h.race_id DESC
+        LIMIT 20
+    ) AS h ON TRUE
+), field_sizes AS MATERIALIZED (
+    SELECT
+        rr.race_id,
+        COUNT(*) AS history_field_size
+    FROM jv_mart.race_results AS rr
+    WHERE rr.race_id = ANY(ARRAY(SELECT DISTINCT history_race_id FROM horse_history WHERE history_race_id IS NOT NULL))
+      AND rr.is_final_result AND rr.is_complete_result
+      AND rr.is_starter AND rr.is_finisher
+    GROUP BY rr.race_id
 )
 SELECT
     c.horse_number, c.horse_name, c.horse_id, c.jockey_id, c.horse_age,
     c.race_date AS target_race_date,
     c.venue_code, c.track_code, c.distance_meters,
-    h.history_race_date, h.history_race_id, h.history_track_code, h.history_distance_meters,
-    h.history_field_size, h.early_position, h.fourth_position, h.early_corner_number
+    hh.history_race_date, hh.history_race_id, hh.history_track_code, hh.history_distance_meters,
+    fs.history_field_size, hh.early_position, hh.fourth_position, hh.early_corner_number
 FROM target_cards AS c
-LEFT JOIN LATERAL (
-    SELECT
-        h.race_date AS history_race_date,
-        h.race_id AS history_race_id,
-        h.track_code AS history_track_code,
-        h.distance_meters AS history_distance_meters,
-        (
-            SELECT COUNT(*)
-            FROM jv_mart.race_results AS rr
-            WHERE rr.race_id = h.race_id
-              AND rr.is_final_result AND rr.is_complete_result
-              AND rr.is_starter AND rr.is_finisher
-        ) AS history_field_size,
-        COALESCE(h.corner_1_position, h.corner_2_position,
-                 h.corner_3_position, h.corner_4_position) AS early_position,
-        CASE WHEN h.corner_1_position IS NOT NULL THEN 1 WHEN h.corner_2_position IS NOT NULL THEN 2
-             WHEN h.corner_3_position IS NOT NULL THEN 3 ELSE 4 END AS early_corner_number,
-        h.corner_4_position AS fourth_position
-    FROM jv_mart.horse_runs AS h
-    WHERE h.horse_id = c.horse_id
-      AND h.race_date < {_HISTORICAL_CUTOFF_DATE}
-      AND h.is_final_result AND h.is_complete_result
-      AND h.is_starter AND h.is_finisher
-      AND LEFT(COALESCE(h.track_code, ''), 1) IN ('1', '2')
-      AND COALESCE(h.corner_1_position, h.corner_2_position,
-                   h.corner_3_position, h.corner_4_position) IS NOT NULL
-      AND h.corner_4_position IS NOT NULL
-    ORDER BY h.race_date DESC, h.race_id DESC
-    LIMIT 20
-) AS h ON TRUE
-ORDER BY c.horse_number, h.history_race_date DESC NULLS LAST, h.history_race_id DESC NULLS LAST
+LEFT JOIN horse_history AS hh ON hh.horse_number = c.horse_number
+LEFT JOIN field_sizes AS fs ON fs.race_id = hh.history_race_id
+ORDER BY c.horse_number, hh.history_race_date DESC NULLS LAST, hh.history_race_id DESC NULLS LAST
 """
 
 _JOCKEY_SQL = """
@@ -178,27 +193,26 @@ WITH target_jockeys AS MATERIALIZED (
     WHERE c.race_id = :race_code
       AND c.horse_number IS NOT NULL
       AND c.jockey_id IS NOT NULL
-
 ), ranked_entries AS MATERIALIZED (
     SELECT
-        e.jockey_id, e.race_id, e.horse_id, e.race_date
-    FROM jv_mart.entry_performances AS e
-    JOIN target_jockeys AS t ON t.jockey_id = e.jockey_id
-    WHERE e.race_date < t.race_date
-), valid_history AS MATERIALIZED (
+        e.jockey_id, e.race_id, e.horse_id, e.horse_number, e.race_date,
+        ROW_NUMBER() OVER (
+            PARTITION BY e.jockey_id ORDER BY e.race_date DESC, e.race_id DESC
+        ) AS entry_rn
+    FROM jv_mart.race_cards AS e
+    WHERE e.jockey_id = ANY(ARRAY(SELECT jockey_id FROM target_jockeys))
+      AND e.race_date < (SELECT MIN(race_date) FROM target_jockeys)
+      AND LEFT(COALESCE(e.track_code, ''), 1) IN ('1', '2')
+), short_entries AS MATERIALIZED (
+    SELECT * FROM ranked_entries
+    WHERE entry_rn <= 120
+), valid_candidates AS MATERIALIZED (
     SELECT
         e.jockey_id,
         e.race_date AS history_race_date,
         e.race_id AS history_race_id,
         rr.track_code AS history_track_code,
         rr.distance_meters AS history_distance_meters,
-        (
-            SELECT COUNT(*)
-            FROM jv_mart.race_results AS peers
-            WHERE peers.race_id = e.race_id
-              AND peers.is_final_result AND peers.is_complete_result
-              AND peers.is_starter AND peers.is_finisher
-        ) AS history_field_size,
         COALESCE(rr.corner_1_position, rr.corner_2_position,
                  rr.corner_3_position, rr.corner_4_position) AS early_position,
         CASE WHEN rr.corner_1_position IS NOT NULL THEN 1 WHEN rr.corner_2_position IS NOT NULL THEN 2
@@ -207,19 +221,42 @@ WITH target_jockeys AS MATERIALIZED (
         ROW_NUMBER() OVER (
             PARTITION BY e.jockey_id ORDER BY e.race_date DESC, e.race_id DESC
         ) AS valid_rank
-    FROM ranked_entries AS e
+    FROM short_entries AS e
     JOIN jv_mart.race_results AS rr
-      ON rr.race_id = e.race_id AND rr.horse_id = e.horse_id
-    WHERE rr.is_final_result AND rr.is_complete_result
+      ON rr.race_id = e.race_id
+     AND rr.horse_number = e.horse_number
+     AND rr.horse_id = e.horse_id
+    WHERE rr.race_id = ANY(ARRAY(SELECT DISTINCT race_id FROM short_entries))
+      AND rr.is_final_result AND rr.is_complete_result
       AND rr.is_starter AND rr.is_finisher
       AND LEFT(COALESCE(rr.track_code, ''), 1) IN ('1', '2')
       AND COALESCE(rr.corner_1_position, rr.corner_2_position,
                    rr.corner_3_position, rr.corner_4_position) IS NOT NULL
       AND rr.corner_4_position IS NOT NULL
+), top_valid AS MATERIALIZED (
+    SELECT * FROM valid_candidates WHERE valid_rank <= 50
+), field_sizes AS MATERIALIZED (
+    SELECT peers.race_id, COUNT(*) AS history_field_size
+    FROM jv_mart.race_results AS peers
+    WHERE peers.race_id = ANY(ARRAY(SELECT DISTINCT history_race_id FROM top_valid))
+      AND peers.is_final_result AND peers.is_complete_result
+      AND peers.is_starter AND peers.is_finisher
+    GROUP BY peers.race_id
 )
-SELECT * FROM valid_history
-WHERE valid_rank <= 50
-ORDER BY jockey_id, history_race_date DESC, history_race_id DESC
+SELECT
+    v.jockey_id,
+    v.history_race_date,
+    v.history_race_id,
+    v.history_track_code,
+    v.history_distance_meters,
+    fs.history_field_size,
+    v.early_position,
+    v.early_corner_number,
+    v.fourth_position,
+    v.valid_rank
+FROM top_valid AS v
+LEFT JOIN field_sizes AS fs ON fs.race_id = v.history_race_id
+ORDER BY v.jockey_id, v.history_race_date DESC, v.history_race_id DESC
 """
 
 

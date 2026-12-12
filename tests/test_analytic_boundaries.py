@@ -7,7 +7,7 @@ import asyncio
 import pytest
 
 from jvdata_bridge_mcp.tools.bloodline.distance_bias import _TARGET_SQL as BLOODLINE_DISTANCE_SQL
-from jvdata_bridge_mcp.tools.bloodline.scoreboard import _SQL as BLOODLINE_SCOREBOARD_SQL
+from jvdata_bridge_mcp.tools.bloodline.scoreboard import _TARGET_SQL as BLOODLINE_SCOREBOARD_SQL
 from jvdata_bridge_mcp.tools.misc.composite import _FEATURE_CTES as COMPOSITE_FEATURE_CTES
 from jvdata_bridge_mcp.tools.prediction import scenarios
 from jvdata_bridge_mcp.tools.prediction.features import _FEATURE_CTES as PREDICTION_FEATURE_CTES
@@ -215,11 +215,13 @@ def test_bloodline_and_training_preserve_prior_evidence_for_declared_cards() -> 
 def test_trainer_distance_specialty_maps_public_japanese_filters(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """公開入力をread modelのsurface/distance bandへ正規化する。"""
+    """公開入力を厳密な4区分・surfaceコードへ正規化し、不正値を拒否する。"""
 
     captured: dict[str, object] = {}
 
-    async def fake_fetch_rows(_database: object, _sql: str, parameters: dict[str, object]) -> list[dict[str, object]]:
+    async def fake_fetch_rows(
+        _database: object, _sql: str, parameters: dict[str, object], **_kwargs: object
+    ) -> list[dict[str, object]]:
         captured.update(parameters)
         return []
 
@@ -228,11 +230,9 @@ def test_trainer_distance_specialty_maps_public_japanese_filters(
     result = asyncio.run(tool("短距離", "ダート", "01168"))
 
     assert result.specialties == []
-    assert captured["distance_band_code"] == "dirt_1600_or_less"
+    assert captured["distance_category"] == "短距離"
     assert captured["surface_code"] == "dirt"
     assert captured["trainer_code"] == "01168"
-    assert "distance_category" not in captured
-    assert "track_type" not in captured
 
     with pytest.raises(ValueError, match="track_type must be one of"):
         asyncio.run(tool("短距離", "芝ダート", "01168"))

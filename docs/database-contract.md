@@ -28,9 +28,12 @@
 
 ### 予測用の速度read model
 
-同梱線形モデルの勝率・複合分析と速度付き特徴量には、対象レースの出馬表に加えて、全出走候補馬の
-`jv_mart.horse_speed_quality` が必要です。このデータはDB側で事前に準備し、MCPサーバーは
-読み取りだけを行います。ペース・位置の計算は、速度表示の欠測だけでは停止しません。
+線形モデルの勝率・組合せ確率には、対象レースの出馬表に加えて、全出走候補馬の
+`jv_mart.horse_speed_quality` が必要です。`get_horse_feature_matrix` と `get_composite_analysis` も
+既定（`allow_partial_speed=false`）では全候補馬の速度行を要求し、不足時は欠損馬の馬番・馬名を含むエラーを返します。
+`allow_partial_speed=true` を指定した場合は、速度収録馬のみを対象として評価し、
+欠損馬の速度系指標は `null` のまま（`get_composite_analysis` では `unscored_horse_numbers` へ分離）保持します。
+このデータはDB側で事前に準備し、MCPサーバーは読み取りだけを行います。ペース・位置の計算は、速度表示の欠測だけでは停止しません。
 採用済みJSONの能力特徴量は学習時の欠測処理に従います。モデルの契約は[モデル開発](model-development.md)を参照してください。
 
 速度値は `race_id`、`race_date`、`horse_id`、`model_version` で照合します。
@@ -39,7 +42,7 @@
 対象日前の記録に限定します。公開出力の `history_before_date` は対象レース日から決まる
 履歴の排他的な日付上限であり、DBで実測した取得時刻ではありません。
 日付上限は対象レースから計算し、速度read modelに取得時刻の列を要求しません。
-対象馬の速度行が欠ける、または値が契約範囲外なら、欠損件数を示すエラーを返します。
+対象馬の速度行が欠ける、または値が契約範囲外なら、欠損馬一覧と件数を示すエラーを返します（`allow_partial_speed=true` の特徴量・複合分析では該当馬を `null` / 未採点として扱います）。
 対象日以降の履歴を含む速度行や、欠損を埋める中立値には切り替えません。
 
 DBの `speed_quality_raw` は最大5走の減衰加重平均です。読取時に `speed_observation_count` から
@@ -118,13 +121,14 @@ SQL本文の `LIMIT` が小さい場合、実際の返却数はさらに少な�
 
 ### 3. 血統・脚質
 
-* **血統指定**: 表示文字列ではなく `relation_code`（`sire`, `dam`, `dam_sire`）および `parent_side`（`paternal`, `maternal`）で特定。
+* **血統指定**: `jv_data.horses.pedigree_three_generations` から3代14祖先を展開し、表示文字列ではなく `relation_code`（`sire`, `dam`, `dam_sire` 等）・`parent_side`（`paternal`, `maternal`）・3代内インブリードを特定。
 * **脚質マッピング (`running_style_code`)**: `1/逃げ` → `front_runner`、`2/先行` → `stalker`、`3/差し` → `closer`、`4/追込` → `deep_closer`、その他 → `unknown`。
 
 ### 4. 調教データ妥当性判定
 
 * 集計対象の妥当域: 5ハロン `45〜120秒` / 4ハロン `35〜100秒`
-* 詳細出力ツールは `recent_history` に `time_4f`、`time_6f`、区間時計と出典を返します。
+* 追切分類とラップ: 時計水準で `session_category`（`breeze` 本追い切り / `light_conditioning` 軽め調整）を分離し、`lap_400_200_seconds` と `lap_200_0_seconds` から `lap_acceleration_profile`（`accelerating` / `even` / `decelerating` / `unknown`）を判定。
+* 詳細出力ツールは `recent_history` に `time_4f`、`time_6f`、区間時計、`session_category`、`lap_acceleration_profile`、出典を返します。
 * `session_count`、`comparable_session_count`、`all_history_returned` で有効調教数、自己内比較に使える件数、履歴の省略有無を示します。
 
 ### 5. ツールごとの情報範囲

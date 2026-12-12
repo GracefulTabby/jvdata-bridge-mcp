@@ -8,9 +8,10 @@ from typing import Annotated, Callable
 from pydantic import BaseModel, ConfigDict, Field
 
 from jvdata_bridge_mcp.database import JvDataDatabase
-from jvdata_bridge_mcp.tools._people import person_history_sql, surface_code, venue_code
+from jvdata_bridge_mcp.tools._people import PeriodLiteral, person_history_sql, person_period, surface_code, venue_code
 from jvdata_bridge_mcp.tools._race_boundary import RaceBoundary, RaceCode, period_dates, resolve_race_boundary
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import clean_person_name
 
 JockeyCode = Annotated[str, Field(description="騎手コード")]
 DistanceMax = Annotated[int, Field(description="対象距離の上限。0の場合は指定しない")]
@@ -37,6 +38,8 @@ class JockeyConditionStatsItem(BaseModel):
     starts: int = Field(description="出走数")
     wins: int = Field(description="勝利数")
     top3_finishes: int = Field(description="3着以内数")
+    win_rate: float | None = Field(default=None, description="勝率（0〜1）")
+    top3_rate: float | None = Field(default=None, description="複勝率（0〜1）")
     flat_prize_money_yen: int | None = Field(default=None, description="平地賞金。円")
 
 
@@ -62,14 +65,13 @@ def build_get_jockey_stats_tool(database: JvDataDatabase) -> Callable[..., objec
         is_graded: IsGraded = False,
         racecourse_name: RacecourseName = "",
         track_type: TrackType = "",
-        period: Annotated[str, Field(description="career/current_year/previous_year")] = "career",
+        period: Annotated[PeriodLiteral, Field(description="career / current_year / previous_year")] = "career",
         race_code: RaceCode = "",
     ) -> GetJockeyStatsOutput:
         """指定条件における騎手成績を集計する。
 
-        全頭揃った実出走を数える。距離はメートルの交差条件。
+        全頭揃った実出走を数え、勝率・複勝率付きで返す。距離はメートルの交差条件。
         対象レースと現在時刻から範囲を決め、当日の先行レースの完全速報も含める。
-        原票の年度成績と累計を足さない。収録外の成績は含まれない。
 
         Args:
             jockey_code: 騎手コード。
@@ -78,11 +80,14 @@ def build_get_jockey_stats_tool(database: JvDataDatabase) -> Callable[..., objec
             is_graded: 重賞条件に限定するか。
             racecourse_name: 競馬場名またはコード。
             track_type: 芝・ダートなどの走路。
+            period: 集計期間。
+            race_code: 境界基準のレースコード。
 
         Returns:
             条件別の騎手成績。
         """
 
+        person_period(period)
         boundary = await resolve_race_boundary(database, race_code)
         start_date, end_date = period_dates(
             date.fromisoformat(boundary.race_date or boundary.analysis_at[:10]), period
@@ -93,7 +98,7 @@ def build_get_jockey_stats_tool(database: JvDataDatabase) -> Callable[..., objec
             database,
             _SQL,
             {
-                "person_id": jockey_code,
+                "person_id": jockey_code.strip(),
                 **boundary.parameters(),
                 "include_provisional": True,
                 "start_date": start_date,
@@ -107,8 +112,21 @@ def build_get_jockey_stats_tool(database: JvDataDatabase) -> Callable[..., objec
             },
             disable_jit=True,
         )
+        enriched = []
+        for row in rows:
+            starts = int(row.get("starts") or 0)
+            wins = int(row.get("wins") or 0)
+            top3 = int(row.get("top3_finishes") or 0)
+            enriched.append(
+                {
+                    **row,
+                    "jockey_name": clean_person_name(row.get("jockey_name")),
+                    "win_rate": round(wins / starts, 4) if starts else None,
+                    "top3_rate": round(top3 / starts, 4) if starts else None,
+                }
+            )
         return GetJockeyStatsOutput(
-            statistics=rows,
+            statistics=enriched,
             period=period,
             boundary=boundary,
         )

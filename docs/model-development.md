@@ -20,7 +20,8 @@
 新潟芝直線1000mを除く。位置モデルの詳しい出典・評価対象は
 `simulate_race_scenarios.position_model_provenance` に保持する。
 
-線形モデルの勝率・特徴量・複合分析には、全出走候補馬の対象日・モデル版に一致する速度行が必要となる。
+線形モデルの勝率には全出走候補馬の対象日・モデル版に一致する速度行が必要となる。
+特徴量と複合分析も既定では全候補馬の速度行を要求し、`allow_partial_speed=true` 指定時は欠損馬を中立補完せず `null` または未採点（`unscored_horse_numbers`）として分離する。
 ペース・位置は速度を計算入力に使わず、速度表示の欠測だけでは停止しない。
 速度read modelの定義と検査は[データベース契約](database-contract.md#予測用の速度read-model)を参照する。
 

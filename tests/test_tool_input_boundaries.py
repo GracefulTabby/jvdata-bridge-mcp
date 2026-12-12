@@ -37,8 +37,8 @@ def _run(tool: Any, *args: object, **kwargs: object) -> object:
         (
             bloodline_form_profile,
             bloodline_form_profile.build_bloodline_form_profile_tool,
-            "profiles",
-            "horse_number = :horse_number",
+            "recent_runs",
+            "c.horse_number = :horse_number",
         ),
         (
             training_entry_detail,
@@ -78,8 +78,8 @@ def test_padded_horse_number_is_normalized_at_the_sql_boundary(
     assert calls[0]["parameters"] == {
         "horse_number": 1,
         "race_code": RACE_CODE,
-        **({"recent_runs": 5} if output_attribute == "profiles" else {}),
-        "limit": {"pedigrees": 1_000, "profiles": 500, "recent_history": 100}[output_attribute],
+        **({"recent_runs": 5} if output_attribute == "recent_runs" else {}),
+        "limit": {"pedigrees": 1_000, "recent_runs": 500, "recent_history": 100}[output_attribute],
     }
     assert horse_number_sql in str(calls[0]["sql"])
     assert "CAST(c.horse_number" not in str(calls[0]["sql"])

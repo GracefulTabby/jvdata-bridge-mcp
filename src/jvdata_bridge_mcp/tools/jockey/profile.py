@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import clean_person_name, clean_sentinel_name, clean_whitespace
 
 JockeyCode = Annotated[str, Field(description="騎手コード")]
 JockeyName = Annotated[str, Field(description="騎手名")]
@@ -73,7 +74,7 @@ def build_get_jockey_profile_tool(database: JvDataDatabase) -> Callable[..., obj
     ) -> GetJockeyProfileOutput:
         """騎手のプロフィールを取得する。
 
-        騎手名、資格、所属、現役状態、免許日を返す。
+        騎手名、資格、所属、現役状態、見習区分、免許日を返す。
 
         Args:
             jockey_code: 騎手コード。
@@ -92,6 +93,19 @@ def build_get_jockey_profile_tool(database: JvDataDatabase) -> Callable[..., obj
             _SQL,
             {"jockey_code": normalized_jockey_code, "jockey_name": normalized_jockey_name, "limit": 100},
         )
-        return GetJockeyProfileOutput(profiles=rows)
+        cleaned = [
+            {
+                **row,
+                "jockey_name": clean_person_name(row.get("jockey_name")),
+                "jockey_name_kana": clean_whitespace(row.get("jockey_name_kana")),
+                "jockey_short_name": clean_person_name(row.get("jockey_short_name")),
+                "apprentice_name": clean_sentinel_name(row.get("apprentice_name")),
+                "apprentice_weight_reduction": clean_whitespace(row.get("apprentice_weight_reduction")),
+                "affiliation_name": clean_whitespace(row.get("affiliation_name")),
+                "qualification_name": clean_whitespace(row.get("qualification_name")),
+            }
+            for row in rows
+        ]
+        return GetJockeyProfileOutput(profiles=cleaned)
 
     return get_jockey_profile

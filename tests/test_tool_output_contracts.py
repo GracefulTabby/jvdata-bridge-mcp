@@ -219,9 +219,9 @@ def test_beneficiary_stability_uses_correlation_scale() -> None:
 
 
 def test_running_styles_report_forward_position_gain() -> None:
-    """脚質別の順位変化は正=前進、負=後退として公開する。"""
+    """脚質別の順位変化は正=前進、負=後退として公開し、style_statsは正準英語・0〜1比率を使う。"""
 
-    assert {"race_code", "items", "count", "style_method", "style_version", "result_policy"} == set(
+    assert {"race_code", "items", "count", "style_summary", "style_method", "style_version", "result_policy"} == set(
         RacePaceRunningStylesOutput.model_fields
     )
     assert "styles" not in RacePaceRunningStylesOutput.model_fields
@@ -234,26 +234,25 @@ def test_running_styles_report_forward_position_gain() -> None:
     assert _style_label("front_runner") == "逃げ"
     assert _style_label("deep_closer") == "追込"
     assert _style_label(None) == "不明"
-    assert _style_stats(
+    stats = _style_stats(
         {
             "closer": {
                 "starts": 4,
                 "wins": 1,
                 "seconds": 1,
                 "thirds": 0,
-                "win_rate": 25.0,
-                "place_rate": 50.0,
-                "show_rate": 50.0,
+                "win_rate": 0.25,
+                "top2_rate": 0.5,
+                "top3_rate": 0.5,
             }
         }
-    ) == {
-        "差し": {
-            "総数": 4,
-            "1着": 1,
-            "2着": 1,
-            "3着": 0,
-            "勝率": 25.0,
-            "連対率": 50.0,
-            "複勝率": 50.0,
-        }
+    )
+    assert stats is not None and stats["closer"].model_dump() == {
+        "starts": 4,
+        "wins": 1,
+        "seconds": 1,
+        "thirds": 0,
+        "win_rate": 0.25,
+        "top2_rate": 0.5,
+        "top3_rate": 0.5,
     }

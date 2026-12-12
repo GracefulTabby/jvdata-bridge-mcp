@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._race_boundary import before_target_race_sql
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import clean_person_name, clean_whitespace
 from jvdata_bridge_mcp.tools.pace._normalization import normalized_running_style_sql
 from jvdata_bridge_mcp.tools.race._class_facts import OfficialClassFact, class_join_sql
 from jvdata_bridge_mcp.tools.race._laps import lap_segment_lengths
@@ -28,6 +29,7 @@ class RaceRecentFormItem(BaseModel):
     recent_race_code: str | None = Field(default=None, description="直近レースコード")
     recent_race_date: str | None = Field(default=None, description="直近レース開催日")
     recent_racecourse_code: str | None = Field(default=None, description="直近競馬場コード")
+    recent_racecourse_name: str | None = Field(default=None, description="直近競馬場名")
     recent_race_name: str | None = Field(default=None, description="直近レース名")
     recent_class_name: str | None = Field(
         default=None, description="過去レースの年齢別条件クラス名。グレードはclass_factに分離"
@@ -41,12 +43,16 @@ class RaceRecentFormItem(BaseModel):
     jockey_name: str | None = None
     trainer_name: str | None = None
     body_weight_kg: int | None = None
+    body_weight_change_kg: int | None = None
     abnormality_code: str | None = None
     is_final_result: bool | None = None
     result_status_code: str | None = None
     is_finisher: bool | None = None
     margin_code: str | None = None
+    margin_name: str | None = None
     winner_to_second_margin_seconds: float | None = None
+    front_3f: float | None = Field(default=None, description="過去レースの前半3F。秒")
+    back_3f: float | None = Field(default=None, description="過去レースの上がり3F。秒")
     race_laps: list[float | None] | None = None
     track_code: str | None = None
     lap_segment_lengths_meters: list[int] | None = None
@@ -111,6 +117,7 @@ WITH target AS (
       AND {before_target_race_sql("h", "t.race_date")}
       AND (h.is_final_result IS TRUE OR h.result_status_code='provisional_complete') AND h.is_complete_result IS TRUE AND h.is_starter IS TRUE
       AND h.venue_code BETWEEN '01' AND '10'
+    WHERE h.horse_id = ANY(ARRAY(SELECT horse_id FROM target_cards))
 ), ranked_history AS (
     SELECT h.*,
         ROW_NUMBER() OVER (PARTITION BY horse_id ORDER BY race_date DESC, race_id DESC) AS run_number,
@@ -129,6 +136,41 @@ WITH target AS (
         ((same_surface AND surface_rank <= :condition_runs) OR
          (same_surface AND same_distance AND distance_rank <= :condition_runs) OR
          (same_course_distance AND course_rank <= :condition_runs)))
+), selected_race_ids AS MATERIALIZED (
+    SELECT DISTINCT race_id FROM selected_runs
+), selected_races AS MATERIALIZED (
+    SELECT pr.*
+    FROM jv_data.races AS pr
+    WHERE pr.race_id = ANY(ARRAY(SELECT race_id FROM selected_race_ids))
+), selected_cards AS MATERIALIZED (
+    SELECT DISTINCT ON (c.race_id, c.horse_id)
+        c.race_id, c.horse_id, c.horse_age, c.assigned_weight_kg, c.jockey_id, c.jockey_name,
+        c.trainer_name, c.body_weight_kg, c.body_weight_change_kg
+    FROM jv_mart.race_cards AS c
+    WHERE c.race_id = ANY(ARRAY(SELECT race_id FROM selected_race_ids))
+    ORDER BY c.race_id, c.horse_id, c.horse_number
+), selected_results AS MATERIALIZED (
+    SELECT DISTINCT ON (r.race_id, r.horse_id)
+        r.race_id, r.horse_id, r.margin_code, r.source_record_id, r.is_finisher
+    FROM jv_mart.race_results AS r
+    WHERE r.race_id = ANY(ARRAY(SELECT race_id FROM selected_race_ids))
+      AND (r.is_final_result IS TRUE OR r.result_status_code = 'provisional_complete')
+      AND r.is_complete_result IS TRUE
+    ORDER BY r.race_id, r.horse_id, r.source_record_id
+), selected_seconds AS MATERIALIZED (
+    SELECT r.race_id, MIN(r.elapsed_seconds) AS elapsed_seconds
+    FROM jv_mart.race_results AS r
+    WHERE r.race_id = ANY(ARRAY(SELECT race_id FROM selected_race_ids))
+      AND r.finish_position = 2
+      AND (r.is_final_result IS TRUE OR r.result_status_code = 'provisional_complete')
+      AND r.is_complete_result IS TRUE
+      AND r.is_finisher IS TRUE
+    GROUP BY r.race_id
+), selected_laps AS MATERIALIZED (
+    SELECT l.race_id, array_agg(l.lap_seconds ORDER BY l.lap_number) AS values
+    FROM jv_data.race_laps AS l
+    WHERE l.race_id = ANY(ARRAY(SELECT race_id FROM selected_race_ids))
+    GROUP BY l.race_id
 ), ranked_runs AS (
     SELECT
         h.target_horse_number AS horse_number,
@@ -137,15 +179,20 @@ WITH target AS (
         h.race_id AS recent_race_code,
         h.race_date AS recent_race_date,
         h.venue_code AS recent_racecourse_code,
+        h.venue_name AS recent_racecourse_name,
         h.race_name AS recent_race_name,
         history_class.class_name AS recent_class_name,
         history_class.class_fact,
         'jra-run:' || h.race_id || ':' || h.horse_id AS fact_id,
         CASE WHEN h.track_name LIKE '%芝%' THEN pr.turf_condition_name ELSE pr.dirt_condition_name END AS track_condition,
-        pc.horse_age, pc.assigned_weight_kg, pc.jockey_id, pc.jockey_name, pc.trainer_name, pc.body_weight_kg,
-        h.abnormality_code, h.is_finisher, h.is_final_result, h.result_status_code, rr.margin_code, rr.source_record_id,
+        pc.horse_age, pc.assigned_weight_kg, pc.jockey_id, pc.jockey_name, pc.trainer_name,
+        pc.body_weight_kg, pc.body_weight_change_kg,
+        h.abnormality_code, h.is_finisher, h.is_final_result, h.result_status_code, rr.margin_code, m.name AS margin_name,
+        rr.source_record_id,
         CASE WHEN h.finish_position = 1 AND rr.is_finisher IS TRUE
              THEN second.elapsed_seconds - h.elapsed_seconds END AS winner_to_second_margin_seconds,
+        NULLIF(pr.first_three_furlongs_seconds, 0) AS front_3f,
+        NULLIF(pr.last_three_furlongs_seconds, 0) AS back_3f,
         lap.values AS race_laps, pr.track_code,
         pr.starters AS field_size,
         h.finish_position,
@@ -169,28 +216,13 @@ WITH target AS (
             CASE WHEN :condition_runs > 0 AND h.same_surface AND h.same_distance AND h.distance_rank <= :condition_runs THEN 'same_surface_distance' END,
             CASE WHEN :condition_runs > 0 AND h.same_course_distance AND h.course_rank <= :condition_runs THEN 'same_course_distance' END], NULL) AS selection_reasons
     FROM selected_runs h
-    LEFT JOIN jv_data.races AS pr ON pr.race_id = h.race_id
-    LEFT JOIN LATERAL (
-        SELECT horse_age, assigned_weight_kg, jockey_id, jockey_name, trainer_name, body_weight_kg
-        FROM jv_mart.race_cards WHERE race_id = h.race_id AND horse_id = h.horse_id
-        ORDER BY horse_number LIMIT 1
-    ) pc ON TRUE
+    LEFT JOIN selected_races AS pr ON pr.race_id = h.race_id
+    LEFT JOIN selected_cards AS pc ON pc.race_id = h.race_id AND pc.horse_id = h.horse_id
     {class_join_sql("pr", "history_class", "pc.horse_age")}
-    LEFT JOIN LATERAL (
-        SELECT margin_code, source_record_id, is_finisher FROM jv_mart.race_results r
-        WHERE r.race_id = h.race_id AND r.horse_id = h.horse_id
-          AND (r.is_final_result IS TRUE OR r.result_status_code='provisional_complete') AND r.is_complete_result IS TRUE
-        ORDER BY r.source_record_id LIMIT 1
-    ) rr ON TRUE
-    LEFT JOIN LATERAL (
-        SELECT MIN(elapsed_seconds) AS elapsed_seconds FROM jv_mart.race_results
-        WHERE race_id = h.race_id AND finish_position = 2
-          AND (is_final_result IS TRUE OR result_status_code='provisional_complete') AND is_complete_result IS TRUE AND is_finisher IS TRUE
-    ) second ON TRUE
-    LEFT JOIN LATERAL (
-        SELECT array_agg(lap_seconds ORDER BY lap_number) AS values
-        FROM jv_data.race_laps WHERE race_id = h.race_id
-    ) lap ON TRUE
+    LEFT JOIN selected_results AS rr ON rr.race_id = h.race_id AND rr.horse_id = h.horse_id
+    LEFT JOIN jv_ref.code_2102_margins m ON m.code = rr.margin_code
+    LEFT JOIN selected_seconds AS second ON second.race_id = h.race_id
+    LEFT JOIN selected_laps AS lap ON lap.race_id = h.race_id
 )
 SELECT *
 FROM ranked_runs
@@ -237,6 +269,12 @@ def build_race_recent_form_facts_tool(database: JvDataDatabase) -> Callable[...,
             raise ValueError("recent/condition history exceeded explicit row guard; request fewer condition_runs")
         coverage = {}
         for row in rows:
+            row["horse_name"] = clean_whitespace(row.get("horse_name"))
+            row["recent_racecourse_name"] = clean_whitespace(row.get("recent_racecourse_name"))
+            row["recent_race_name"] = clean_whitespace(row.get("recent_race_name"))
+            row["jockey_name"] = clean_person_name(row.get("jockey_name"))
+            row["trainer_name"] = clean_person_name(row.get("trainer_name"))
+            row["margin_name"] = clean_whitespace(row.get("margin_name"))
             coverage[str(row["horse_number"])] = row.pop("condition_coverage", {})
             lengths = lap_segment_lengths(row.get("distance_meters"), row.get("track_code"))
             row["lap_segment_lengths_meters"] = (

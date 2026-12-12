@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from jvdata_bridge_mcp.tools.bloodline.scoreboard import _SQL as SCOREBOARD_SQL
+from jvdata_bridge_mcp.tools.bloodline import form_profile as bloodline_form_profile
+from jvdata_bridge_mcp.tools.bloodline import pedigree as bloodline_pedigree
+from jvdata_bridge_mcp.tools.bloodline._pedigree_data import detect_inbreeding_3gen, unpack_pedigree
+from jvdata_bridge_mcp.tools.bloodline.scoreboard import _STATS_SQL as SCOREBOARD_SQL
 from jvdata_bridge_mcp.tools.course.frame_style_stats import _SQL as TRACK_BIAS_SQL
 from jvdata_bridge_mcp.tools.jockey.recent_form import _SQL as JOCKEY_RECENT_FORM_SQL
 from jvdata_bridge_mcp.tools.misc.composite import (
@@ -61,11 +64,22 @@ def test_odds_tables_read_one_prior_day_market_observation() -> None:
 
 
 def test_pedigree_queries_use_relation_code_and_canonical_parent_sides() -> None:
-    """親系統の表示側ではなく、祖先との関係を表す実コードで絞り込む。"""
+    """3代血統展開が14位置の正準関係・親系統・インブリードを返し、遅いviewへ依存しない。"""
 
-    assert "relation_code" in SCOREBOARD_SQL
-    assert "parent_side IN ('sire'" not in SCOREBOARD_SQL
-    assert "parent_side IN ('dam'" not in SCOREBOARD_SQL
+    for sql in (bloodline_pedigree._SQL, SCOREBOARD_SQL, bloodline_form_profile._SQL):
+        assert "jv_mart.horse_pedigree" not in sql
+    unpacked = unpack_pedigree(
+        [
+            {"f018_a": "s01", "f018_b": "父"},
+            {"f018_a": "d01", "f018_b": "母"},
+            {"f018_a": "ss01", "f018_b": "父父"},
+            {"f018_a": "0000000000", "f018_b": "父母"},
+            {"f018_a": "ss01", "f018_b": "母父"},
+        ]
+    )
+    assert [u["relation_code"] for u in unpacked] == ["sire", "dam", "sire_sire", "sire_dam", "dam_sire"]
+    assert unpacked[3]["ancestor_breeding_id"] is None
+    assert detect_inbreeding_3gen(unpacked) == ["父父 (2x2)"]
 
 
 def test_running_style_aggregations_use_the_shared_canonical_groups() -> None:
@@ -91,7 +105,7 @@ def test_historical_training_and_pace_inputs_stop_at_the_target_race() -> None:
     assert "h.race_id <> :race_code" in BENEFICIARIES_SQL
     assert "e.race_id <> :race_code" in JOCKEY_TACTICS_SQL
     assert "r.race_id <> :race_code" in TRACK_BIAS_SQL
-    assert "result.running_style_code" in JOCKEY_RECENT_FORM_SQL
+    assert "e.running_style_code" in JOCKEY_RECENT_FORM_SQL
 
 
 @pytest.mark.parametrize(

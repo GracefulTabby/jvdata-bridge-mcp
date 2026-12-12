@@ -1,26 +1,21 @@
-"""出走馬の血統表を直接SQLで取得するMCPツール。"""
+"""出走馬の3代血統表・父母母父・インブリードを高速取得するMCPツール。"""
 
 from __future__ import annotations
 
-import re
 from typing import Annotated, Callable
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._text import FlexibleHorseNumber, clean_whitespace, normalize_horse_number
+from jvdata_bridge_mcp.tools.bloodline._pedigree_data import (
+    ancestor_by_relation,
+    detect_inbreeding_3gen,
+    unpack_pedigree,
+)
 
-HorseNumber = Annotated[str, Field(description="出走表上の馬番")]
 RaceCode = Annotated[str, Field(description="対象レースを識別する16桁のレースコード")]
-_HORSE_NUMBER_PATTERN = re.compile(r"(?:0?[1-9]|1[0-8])\Z")
-
-
-def _normalize_horse_number(value: str) -> int:
-    """馬番をDB照会用の整数へ正規化する。"""
-
-    if not isinstance(value, str) or _HORSE_NUMBER_PATTERN.fullmatch(value) is None:
-        raise ValueError("horse_number must be an ASCII number from 1 to 18")
-    return int(value)
 
 
 class PedigreeItem(BaseModel):
@@ -37,13 +32,21 @@ class PedigreeItem(BaseModel):
     relation_name: str | None = Field(default=None, description="関係名")
     generation: int | None = Field(default=None, description="世代")
     parent_side: str | None = Field(default=None, description="父系・母系")
-    ancestor_breeding_id: str | None = Field(default=None, description="祖先血統ID")
+    ancestor_breeding_id: str | None = Field(default=None, description="祖先繁殖登録番号")
     ancestor_name: str | None = Field(default=None, description="祖先名")
 
 
 class BloodlineFetchPedigreeOutput(BaseModel):
-    """指定馬番の世代別血統表。"""
+    """指定馬番の世代別血統表と主要血統要約。"""
 
+    race_code: str = Field(default="", description="レースコード")
+    horse_number: int | None = Field(default=None, description="馬番")
+    horse_id: str | None = Field(default=None, description="競走馬ID")
+    horse_name: str | None = Field(default=None, description="馬名")
+    sire_name: str | None = Field(default=None, description="父馬名")
+    dam_name: str | None = Field(default=None, description="母馬名")
+    dam_sire_name: str | None = Field(default=None, description="母父名（ブルードメアサイアー）")
+    inbreeding_3gen: list[str] = Field(default_factory=list, description="3代以内のインブリード構成")
     pedigrees: list[PedigreeItem] = Field(description="世代別血統表")
 
 
@@ -53,17 +56,11 @@ SELECT
     c.horse_number,
     c.horse_id,
     c.horse_name,
-    p.pedigree_position,
-    p.relation_code,
-    p.relation_name,
-    p.generation,
-    p.parent_side,
-    p.ancestor_breeding_id,
-    p.ancestor_name
+    h.pedigree_three_generations
 FROM jv_mart.race_cards AS c
-LEFT JOIN jv_mart.horse_pedigree AS p ON p.horse_id = c.horse_id
+LEFT JOIN jv_data.horses AS h ON h.horse_id = c.horse_id
 WHERE c.race_id = :race_code AND c.horse_number = :horse_number
-ORDER BY p.generation NULLS LAST, p.pedigree_position NULLS LAST
+ORDER BY c.horse_id
 LIMIT :limit
 """
 
@@ -71,25 +68,63 @@ LIMIT :limit
 def build_bloodline_fetch_pedigree_tool(database: JvDataDatabase) -> Callable[..., object]:
     """共有read-only DBを注入したbloodline_fetch_pedigree関数を作る。"""
 
-    async def bloodline_fetch_pedigree(horse_number: HorseNumber, race_code: RaceCode) -> BloodlineFetchPedigreeOutput:
-        """対象レースの指定馬番の血統表を取得する。
+    async def bloodline_fetch_pedigree(
+        horse_number: FlexibleHorseNumber,
+        race_code: RaceCode,
+    ) -> BloodlineFetchPedigreeOutput:
+        """対象レースの指定馬番の3代血統表を取得する。
 
-        馬番からhorse_idを解決し、世代、親側、祖先名を返す。
+        馬番からhorse_idを解決し、父母・母父・3代インブリードと14祖先の世代別血統表を返す。
 
         Args:
-            horse_number: 対象レースの馬番。
+            horse_number: 対象レースの馬番（1〜18、整数または文字列）。
             race_code: 対象レースのレースコード。
 
         Returns:
             指定馬の血統表。
         """
 
-        normalized_horse_number = _normalize_horse_number(horse_number)
+        normalized_horse_number = normalize_horse_number(horse_number)
         rows = await fetch_rows(
             database,
             _SQL,
             {"horse_number": normalized_horse_number, "race_code": race_code, "limit": 1_000},
+            disable_jit=True,
         )
-        return BloodlineFetchPedigreeOutput(pedigrees=rows)
+        if not rows:
+            return BloodlineFetchPedigreeOutput(
+                race_code=race_code,
+                horse_number=normalized_horse_number,
+                pedigrees=[],
+            )
+        row = rows[0]
+        horse_id = str(row.get("horse_id") or "")
+        horse_name = clean_whitespace(row.get("horse_name"))
+        num = int(row["horse_number"]) if row.get("horse_number") is not None else normalized_horse_number
+        unpacked = unpack_pedigree(row.get("pedigree_three_generations"))
+        items = [
+            PedigreeItem(
+                race_code=str(row.get("race_code") or race_code),
+                horse_number=num,
+                horse_id=horse_id,
+                horse_name=horse_name,
+                **slot,
+            )
+            for slot in unpacked
+        ]
+        sire = ancestor_by_relation(unpacked, "sire")
+        dam = ancestor_by_relation(unpacked, "dam")
+        dam_sire = ancestor_by_relation(unpacked, "dam_sire")
+        return BloodlineFetchPedigreeOutput(
+            race_code=str(row.get("race_code") or race_code),
+            horse_number=num,
+            horse_id=horse_id or None,
+            horse_name=horse_name,
+            sire_name=str(sire["ancestor_name"]) if sire and sire.get("ancestor_name") else None,
+            dam_name=str(dam["ancestor_name"]) if dam and dam.get("ancestor_name") else None,
+            dam_sire_name=str(dam_sire["ancestor_name"]) if dam_sire and dam_sire.get("ancestor_name") else None,
+            inbreeding_3gen=detect_inbreeding_3gen(unpacked),
+            pedigrees=items,
+        )
 
     return bloodline_fetch_pedigree

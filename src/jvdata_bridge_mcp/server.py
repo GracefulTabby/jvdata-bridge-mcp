@@ -59,9 +59,10 @@ def create_server(
         host=host,
         port=port,
         instructions=(
-            "予想・レビュー前にknowledge_listで関連するナレッジを探し、knowledge_read(uri)で本文を読んでください。"
+            "予想・レビュー前にknowledge_listで関連ナレッジを探し、knowledge_read(uri)で本文を読んでください。"
             "本文のURI・content_sha256・supporting_evidence_periodsを記録し、根拠期間と適用範囲を確認してください。"
-            "同じ内容はMCP Resourcesからも参照できます。"
+            "未発走レースの評価はrace_forecast_context（過去走・調教追い切り・展開・コース・血統・当日観察を一括取得）"
+            "を中心に組み立て、オッズ照会（odds_table）の前に市場なし評価を固定してください。"
         ),
     )
     public_resources = load_knowledge_resources()

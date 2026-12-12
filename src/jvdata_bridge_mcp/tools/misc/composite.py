@@ -16,7 +16,10 @@ from jvdata_bridge_mcp.tools.prediction._indicator_sql import (
     SPEED_QUALITY_WEIGHT,
     indicator_feature_ctes,
 )
-from jvdata_bridge_mcp.tools.prediction._speed_read_model import ensure_speed_quality_available
+from jvdata_bridge_mcp.tools.prediction._speed_read_model import (
+    ensure_speed_quality_available,
+    get_speed_quality_status,
+)
 from jvdata_bridge_mcp.tools.prediction.features import (
     PREDICTION_STATEMENT_TIMEOUT_SECONDS,
 )
@@ -48,8 +51,10 @@ class CompositeAnalysisItem(BaseModel):
     course_aptitude_score: float = Field(description="同じ競馬場・馬場系統実績の同レース内0〜1順位")
     closing_score: float = Field(description="過去走ごとに出走馬間正規化した末脚の同レース内0〜1順位")
     time_quality_score: float = Field(description="直近の勝馬タイム差を減衰変換した同レース内0〜1順位")
-    speed_quality_score: float = Field(description="過去時計の階層基準から作った速度残差の同レース内0〜1順位")
-    speed_quality_coverage: float = Field(description="速度残差を得られた直近5走の割合。0〜1")
+    speed_quality_score: float | None = Field(
+        default=None, description="過去時計の階層基準から作った速度残差の同レース内0〜1順位。欠測時はnull"
+    )
+    speed_quality_coverage: float | None = Field(default=None, description="速度残差を得られた直近5走の割合。0〜1")
     speed_baseline_level: str | None = Field(
         default=None, description="直近の速度残差で選んだ基準階層。履歴不足はunavailable"
     )
@@ -57,10 +62,16 @@ class CompositeAnalysisItem(BaseModel):
     jockey_form_score: float = Field(description="騎手の事前成績を縮小推定した同レース内0〜1順位")
     trainer_form_score: float = Field(description="調教師の事前成績を縮小推定した同レース内0〜1順位")
     horse_jockey_form_score: float = Field(description="馬・騎手の事前成績を縮小推定した同レース内0〜1順位")
-    composite_score: float = Field(description="過去市場支持を含む総合比較スコア")
-    market_free_composite_score: float = Field(description="過去市場支持を除いた市場なし診断用総合比較スコア")
+    composite_score: float | None = Field(
+        default=None, description="過去市場支持を含む総合比較スコア。速度欠測時はnull"
+    )
+    market_free_composite_score: float | None = Field(
+        default=None, description="過去市場支持を除いた市場なし診断用総合比較スコア。速度欠測時はnull"
+    )
     market_support_utility: float = Field(description="過去市場支持が市場あり総合効用へ加えた値")
-    market_support_delta: float = Field(description="市場あり総合点から市場なし総合点を引いた差分")
+    market_support_delta: float | None = Field(
+        default=None, description="市場あり総合点から市場なし総合点を引いた差分。速度欠測時はnull"
+    )
     indicator_version: str = Field(description="指標設計バージョン")
     market_free_model_version: str = Field(description="市場なし診断モデルのバージョン")
     market_free_model_description: str = Field(
@@ -72,6 +83,14 @@ class CompositeAnalysisItem(BaseModel):
 class GetCompositeAnalysisOutput(BaseModel):
     """時系列検証済みの出走馬別総合分析。"""
 
+    race_code: str = Field(default="", description="対象レースコード")
+    indicator_version: str = Field(default=INDICATOR_MODEL_VERSION, description="指標設計バージョン")
+    market_free_model_version: str = Field(
+        default=MARKET_FREE_MODEL_VERSION, description="市場なし診断モデルのバージョン"
+    )
+    unscored_horse_numbers: list[int] = Field(
+        default_factory=list, description="速度指標未収録により総合スコアを算出しなかった馬番"
+    )
     horses: list[CompositeAnalysisItem] = Field(description="出走馬別の総合分析")
 
 
@@ -140,7 +159,7 @@ SELECT
     '{MARKET_FREE_MODEL_DESCRIPTION}' AS market_free_model_description,
     :race_code AS selected_race_code
 FROM scored
-ORDER BY composite_score DESC, horse_number
+ORDER BY composite_score DESC NULLS LAST, horse_number
 LIMIT :limit
 """
 
@@ -161,6 +180,12 @@ def build_get_composite_analysis_tool(database: JvDataDatabase) -> Callable[...,
         trainer_form_weight: IndicatorWeight = DEFAULT_INDICATOR_WEIGHTS["trainer_form_weight"],
         horse_jockey_form_weight: IndicatorWeight = DEFAULT_INDICATOR_WEIGHTS["horse_jockey_form_weight"],
         speed_quality_weight: IndicatorWeight = SPEED_QUALITY_WEIGHT,
+        allow_partial_speed: Annotated[
+            bool,
+            Field(
+                description="一部馬に速度指標が未収録でも、欠測馬の総合点をnull（unscored）として他馬の順位を返すか"
+            ),
+        ] = False,
     ) -> GetCompositeAnalysisOutput:
         """事前情報だけで作った比較可能な指標を重み付けし、出走馬を順位付けする。
 
@@ -202,13 +227,27 @@ def build_get_composite_analysis_tool(database: JvDataDatabase) -> Callable[...,
             "horse_jockey_form_weight": max(0.0, horse_jockey_form_weight),
             "speed_quality_weight": max(0.0, speed_quality_weight),
         }
-        await ensure_speed_quality_available(database, race_code)
+        if allow_partial_speed:
+            status = await get_speed_quality_status(database, race_code)
+            if status.status in {"race_unavailable", "no_declared_entries"} or status.available_entries == 0:
+                await ensure_speed_quality_available(database, race_code)
+        else:
+            await ensure_speed_quality_available(database, race_code)
         rows = await fetch_rows(
             database,
             _SQL,
             {"race_code": race_code, **weights, "limit": 100},
             statement_timeout_seconds=PREDICTION_STATEMENT_TIMEOUT_SECONDS,
         )
-        return GetCompositeAnalysisOutput(horses=rows)
+        unscored = [
+            int(row["horse_number"])
+            for row in rows
+            if row.get("composite_score") is None and row.get("horse_number") is not None
+        ]
+        return GetCompositeAnalysisOutput(
+            race_code=race_code,
+            unscored_horse_numbers=unscored,
+            horses=rows,
+        )
 
     return get_composite_analysis

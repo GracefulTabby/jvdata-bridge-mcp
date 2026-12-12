@@ -30,6 +30,7 @@ DBの実際の取得時刻は不明であり、発表・分析時刻で補完し
 | `training_history_limit` | `3` | 馬ごとの調教履歴表示数。0は21日内を全件。集計母集団とは別 |
 | `observations` | 空 | 日付・出典・信頼性を持つ外部観察。当日分にはタイムゾーン付き `observed_at` が必要 |
 | `condition_history_limit` | `3` | 条件ごとに取得する過去走数。0は省略 |
+| `detail_level` | `"compact"` | `"compact"` は低信号の出典メタデータや空項目を省略し、`"full"` は全診断項目を保持する |
 | `course_profile_options` | 空 | コース比較集団の期間・馬場・年齢・条件など |
 
 `condition_history_limit` は直近数走の外にもある同材質・同距離・同コース距離の履歴を探す。
@@ -49,7 +50,7 @@ DBの実際の取得時刻は不明であり、発表・分析時刻で補完し
 | `race_context` | 基本出馬表、過去走、条件変化、相手、調教、位置、コース、血統の共通事実 |
 | `current_entry_observations` | 発表時刻を確認したAV/JC通知、現在の非出走状態・変更後騎手・斤量、未確認通知と出典 |
 | `current_observation_coverage` | 馬体重・WF・出走変更・当日成績の収録状況と欠測の意味 |
-| `model_availability` | モデル用速度指標の必要・収録・不足頭数と、4ツールの準備状態・適用条件 |
+| `model_availability` | モデル用速度指標の必要・収録・不足頭数と欠損馬一覧（`missing_horses`）、4ツールの準備状態・適用条件 |
 | `today_jockey_results` | 今日の完了実績・完全速報から集計した騎乗数、勝利数、3着内数と根拠レース |
 | `today_horse_weight_observations` | 対象が当日の場合の現在収録の馬体重 |
 | `today_weather_observations` | 対象が当日の場合の現在のWF通知を項目別に復元した天候・芝・ダート馬場 |
