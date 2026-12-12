@@ -59,9 +59,7 @@ class RaceRecentFormItem(BaseModel):
     winner_to_second_margin_seconds: float | None = None
     front_3f: float | None = Field(default=None, description="過去レースの前半3F。秒")
     back_3f: float | None = Field(default=None, description="過去レースの上がり3F。秒")
-    rpci: float | None = Field(
-        default=None, description="過去レース全体のRPCI（52超=瞬発力戦、48未満=持続消耗戦）"
-    )
+    rpci: float | None = Field(default=None, description="過去レース全体のRPCI（52超=瞬発力戦、48未満=持続消耗戦）")
     lap_regime: str | None = Field(
         default=None, description="RPCIに基づくラップ構造（sustained_pace / balanced_pace / closing_sprint）"
     )

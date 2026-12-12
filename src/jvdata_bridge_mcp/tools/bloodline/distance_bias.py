@@ -122,33 +122,53 @@ WHERE pedigree_three_generations -> 0 ->> 'f018_a' = ANY(:ancestor_ids)
 """
 _SQL = f"""
 WITH links AS MATERIALIZED (
- SELECT * FROM jsonb_to_recordset(CAST(:links AS jsonb)) AS x(family_key text, horse_id text)
+ SELECT DISTINCT family_key, horse_id
+ FROM jsonb_to_recordset(CAST(:links AS jsonb)) AS x(family_key text, horse_id text)
 ), scope_runs AS MATERIALIZED (
- SELECT h.*, CASE WHEN :ground = '' THEN NULL ELSE (SELECT CASE WHEN h.track_name LIKE '%芝%'
-     THEN r.turf_condition_name ELSE r.dirt_condition_name END FROM jv_data.races r
-     WHERE r.race_id = h.race_id LIMIT 1) END AS ground,
- CASE WHEN CAST(:horse_age AS int) IS NULL THEN NULL ELSE (SELECT c.horse_age FROM jv_mart.race_cards c
-     WHERE c.race_id = h.race_id AND c.horse_id = h.horse_id LIMIT 1) END AS horse_age
+ SELECT
+     h.horse_id,
+     h.race_id,
+     h.race_date,
+     h.finish_position,
+     CASE WHEN :ground = '' THEN NULL ELSE (SELECT CASE WHEN h.track_name LIKE '%芝%'
+         THEN r.turf_condition_name ELSE r.dirt_condition_name END FROM jv_data.races r
+         WHERE r.race_id = h.race_id LIMIT 1) END AS ground,
+     CASE WHEN CAST(:horse_age AS int) IS NULL THEN NULL ELSE (SELECT c.horse_age FROM jv_mart.race_cards c
+         WHERE c.race_id = h.race_id AND c.horse_id = h.horse_id LIMIT 1) END AS horse_age
  FROM jv_mart.horse_runs h WHERE h.horse_id = ANY(:relative_horse_ids)
    AND {before_target_race_sql("h", "CAST(:target_date AS date)")}
    AND (h.is_final_result IS TRUE OR h.result_status_code='provisional_complete') AND h.is_complete_result IS TRUE AND h.is_starter IS TRUE
    AND h.venue_code BETWEEN '01' AND '10'
    AND h.distance_meters BETWEEN :distance_min AND :distance_max
    AND CASE WHEN h.track_name LIKE '%障害%' THEN 'jump' WHEN h.track_name LIKE '%芝%' THEN 'turf' ELSE 'dirt' END = :surface
-), eligible AS MATERIALIZED (
- SELECT h.* FROM scope_runs h
+), per_horse AS MATERIALIZED (
+ SELECT
+     h.horse_id,
+     COUNT(*)::bigint AS starts,
+     COUNT(*) FILTER (WHERE h.finish_position = 1)::bigint AS wins,
+     COUNT(*) FILTER (WHERE h.finish_position BETWEEN 1 AND 3)::bigint AS top3_finishes,
+     COALESCE(SUM(h.finish_position), 0)::double precision AS finish_sum,
+     COUNT(h.finish_position)::bigint AS finish_cnt,
+     MIN(h.race_date) AS min_date,
+     MAX(h.race_date) AS max_date
+ FROM scope_runs h
  WHERE (:ground = '' OR h.ground = :ground)
    AND (CAST(:horse_age AS int) IS NULL OR h.horse_age = :horse_age)
    AND (:first_stored_run_only = FALSE OR NOT EXISTS (SELECT 1 FROM jv_mart.horse_runs older
        WHERE older.horse_id = h.horse_id AND older.race_date < h.race_date
          AND older.venue_code BETWEEN '01' AND '10' AND (older.is_final_result IS TRUE OR older.result_status_code='provisional_complete') AND older.is_complete_result IS TRUE AND older.is_starter IS TRUE))
+ GROUP BY h.horse_id
 )
-SELECT l.family_key, COUNT(*) AS starts,COUNT(DISTINCT h.horse_id) AS sample_horses,
-    COUNT(*) FILTER (WHERE h.finish_position = 1) AS wins,
-    COUNT(*) FILTER (WHERE h.finish_position BETWEEN 1 AND 3) AS top3_finishes,
-    AVG(h.finish_position) AS average_finish_position,
-    MIN(h.race_date) AS evidence_start_date,MAX(h.race_date) AS evidence_end_date
-FROM links l JOIN eligible h ON h.horse_id = l.horse_id GROUP BY l.family_key
+SELECT
+    l.family_key,
+    COALESCE(SUM(ph.starts), 0)::bigint AS starts,
+    COUNT(*) FILTER (WHERE ph.starts > 0)::bigint AS sample_horses,
+    COALESCE(SUM(ph.wins), 0)::bigint AS wins,
+    COALESCE(SUM(ph.top3_finishes), 0)::bigint AS top3_finishes,
+    SUM(ph.finish_sum) / NULLIF(SUM(ph.finish_cnt), 0) AS average_finish_position,
+    MIN(ph.min_date) AS evidence_start_date,
+    MAX(ph.max_date) AS evidence_end_date
+FROM links l JOIN per_horse ph ON ph.horse_id = l.horse_id GROUP BY l.family_key
 """
 _BASELINE_SQL = f"""
 SELECT

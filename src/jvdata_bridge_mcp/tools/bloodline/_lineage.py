@@ -246,9 +246,7 @@ async def analyze_runners_5gen_and_lineage(
     broodmares = await fetch_broodmares_5gen(database, list(unpacked_3gen_by_key.values()))
     expanded_by_key: dict[str, list[dict[str, object]]] = {}
     summary_by_key: dict[str, PedigreeStructureSummary] = {}
-    stallion_ids: set[str] = {
-        bid for raw in extra_stallion_ids if (bid := clean_breeding_id(raw)) is not None
-    }
+    stallion_ids: set[str] = {bid for raw in extra_stallion_ids if (bid := clean_breeding_id(raw)) is not None}
 
     for key, unpacked_3gen in unpacked_3gen_by_key.items():
         expanded = expand_pedigree_5gen(unpacked_3gen, broodmares, max_generation=5)

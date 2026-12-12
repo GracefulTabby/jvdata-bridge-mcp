@@ -42,9 +42,7 @@ def _build_5gen_slots() -> tuple[tuple[int, str, str, int, str], ...]:
 
 
 PEDIGREE_SLOTS_5GEN: Final[tuple[tuple[int, str, str, int, str], ...]] = _build_5gen_slots()
-_SLOT_META_BY_POS: Final[dict[int, tuple[int, str, str, int, str]]] = {
-    slot[0]: slot for slot in PEDIGREE_SLOTS_5GEN
-}
+_SLOT_META_BY_POS: Final[dict[int, tuple[int, str, str, int, str]]] = {slot[0]: slot for slot in PEDIGREE_SLOTS_5GEN}
 _EMPTY_BREEDING_ID: Final[str] = "0000000000"
 
 
@@ -242,7 +240,9 @@ def analyze_crosses(unpacked: Sequence[Mapping[str, object]]) -> list[CrossDetai
             continue
         by_pos[pos] = entry
         occurrences.setdefault(key, []).append(pos)
-        name = clean_whitespace(entry.get("ancestor_name")) or clean_breeding_id(entry.get("ancestor_breeding_id")) or ""
+        name = (
+            clean_whitespace(entry.get("ancestor_name")) or clean_breeding_id(entry.get("ancestor_breeding_id")) or ""
+        )
         if len(name) > len(best_name.get(key, "")):
             best_name[key] = name
         bid = clean_breeding_id(entry.get("ancestor_breeding_id"))
@@ -338,9 +338,7 @@ def detect_full_sibling_crosses(
     """異なる個体同士で父母が完全一致する全きょうだいクロス（例: ディープインパクト×ブラックタイド）を検出する。"""
 
     by_pos: dict[int, Mapping[str, object]] = {
-        int(e["pedigree_position"]): e
-        for e in unpacked
-        if isinstance(e.get("pedigree_position"), int)
+        int(e["pedigree_position"]): e for e in unpacked if isinstance(e.get("pedigree_position"), int)
     }
     parent_pair_groups: dict[tuple[str, str], dict[str, tuple[str, list[int]]]] = {}
 

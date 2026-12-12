@@ -113,8 +113,12 @@ WITH target AS (
         l.race_id,
         SUM(l.lap_seconds)::double precision AS total_lap_seconds,
         COUNT(*)::int AS lap_count,
-        (ARRAY_AGG(l.lap_seconds ORDER BY l.lap_number DESC))[1]::double precision AS lap_l1,
-        (ARRAY_AGG(l.lap_seconds ORDER BY l.lap_number DESC))[2]::double precision AS lap_l2
+        MAX(l.lap_seconds) FILTER (
+            WHERE l.lap_number = (SELECT (distance_meters / 200) + CASE WHEN distance_meters % 200 > 0 THEN 1 ELSE 0 END FROM target)
+        )::double precision AS lap_l1,
+        MAX(l.lap_seconds) FILTER (
+            WHERE l.lap_number = (SELECT (distance_meters / 200) + CASE WHEN distance_meters % 200 > 0 THEN 1 ELSE 0 END - 1 FROM target)
+        )::double precision AS lap_l2
     FROM jv_data.race_laps AS l
     WHERE l.race_id = ANY(ARRAY(SELECT race_id FROM eligible_races))
       AND l.lap_seconds > 0

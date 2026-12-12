@@ -836,9 +836,7 @@ def _build_condition_changes(row: dict[str, object], previous: RaceLastStart | N
     )
     current_frame = int(row["current_frame_number"]) if row.get("current_frame_number") is not None else None
     previous_frame = previous.frame_number if previous else None
-    frame_delta = (
-        current_frame - previous_frame if current_frame is not None and previous_frame is not None else None
-    )
+    frame_delta = current_frame - previous_frame if current_frame is not None and previous_frame is not None else None
     frame_direction = (
         "内枠替わり"
         if frame_delta is not None and frame_delta < 0
@@ -848,9 +846,7 @@ def _build_condition_changes(row: dict[str, object], previous: RaceLastStart | N
         if frame_delta == 0
         else None
     )
-    prior_campaign_starts = (
-        int(row["prior_campaign_starts"]) if row.get("prior_campaign_starts") is not None else None
-    )
+    prior_campaign_starts = int(row["prior_campaign_starts"]) if row.get("prior_campaign_starts") is not None else None
     if previous is None and "prior_campaign_starts" in row:
         starts_in_campaign: int | None = 1
     elif interval_days is not None and interval_days >= 60:

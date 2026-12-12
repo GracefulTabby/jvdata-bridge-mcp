@@ -158,14 +158,10 @@ def build_get_horse_details_tool(database: JvDataDatabase) -> Callable[..., obje
             disable_jit=True,
         )
         unpacked_by_hid = {
-            str(r["horse_id"]): unpack_pedigree(r.get("pedigree_three_generations"))
-            for r in rows
-            if r.get("horse_id")
+            str(r["horse_id"]): unpack_pedigree(r.get("pedigree_three_generations")) for r in rows if r.get("horse_id")
         }
         _, summary_by_hid, lineages = (
-            await analyze_runners_5gen_and_lineage(database, unpacked_by_hid)
-            if unpacked_by_hid
-            else ({}, {}, {})
+            await analyze_runners_5gen_and_lineage(database, unpacked_by_hid) if unpacked_by_hid else ({}, {}, {})
         )
 
         cleaned = []

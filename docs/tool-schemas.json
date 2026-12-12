@@ -2318,13 +2318,13 @@
     },
     {
       "name": "race_evidence_collector",
-      "purpose": "レース後の着順・時計・ラップ・公式払戻と状態をまとめて取得する",
-      "output_summary": "レース条件/天候馬場、laps（前半/後半3F・ペースバランス付き）、items（着順・騎手・馬体重・時計・差・上がり・通過順・脚質・人気・状態）、payouts",
+      "purpose": "完了レースのラップ（RPCI・終盤減速幅付き）、馬別結果（個体PCI付き）、公式払戻を取得する",
+      "output_summary": "前後3F/4F・区間ラップ・RPCI・ラップ構造・終盤減速幅、馬別着順・時計・上がり・個体PCI・通過順位、公式払戻一覧",
       "date_policy": "結果参照",
       "date_detail": "指定したレース・検索条件の現在収録の結果を読む。対象レース前の履歴に限定する境界はない。予想対象を指定すると、そのレース自身の結果を取得するため、予想と買い目の固定後に使う。",
       "notes": "指定レースの結果を直接読む。complete/officialを選択。ラップは完了結果が確認できる場合に返す。",
       "source_file": "src/jvdata_bridge_mcp/tools/race/evidence.py",
-      "source_line": 361,
+      "source_line": 382,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -2689,6 +2689,19 @@
                 "description": "上がり3ハロン。秒",
                 "title": "Last 3F"
               },
+              "pci": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "個体PCI（平地完走馬のみ）",
+                "title": "Pci"
+              },
               "corner_positions": {
                 "$ref": "#/$defs/CornerPositionsFact",
                 "description": "各コーナー通過順位"
@@ -2824,6 +2837,45 @@
                 "default": null,
                 "description": "high/even/slow（前後600m比較可能な平地のみ）",
                 "title": "Pace Regime"
+              },
+              "rpci": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "レース全体のRPCI（52超=瞬発力戦、48未満=持続消耗戦）",
+                "title": "Rpci"
+              },
+              "lap_regime": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "RPCIに基づくラップ構造（sustained_pace / balanced_pace / closing_sprint）",
+                "title": "Lap Regime"
+              },
+              "final_furlong_deceleration_seconds": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "ラスト1F減速幅（L1-L2秒。負値=終盤加速ラップ、正値=減速ラップ）",
+                "title": "Final Furlong Deceleration Seconds"
               },
               "lap_times": {
                 "description": "区間ごとのラップ。秒",
@@ -3625,13 +3677,13 @@
     },
     {
       "name": "race_recent_form_facts",
-      "purpose": "全出走馬の近走と条件一致履歴を取得する",
-      "output_summary": "runs/condition_runs: 場・着順・馬体重増減・時計/着差・前後半3F・上がり・通過順・クラス・出典・Fact ID・履歴被覆",
+      "purpose": "出走馬の直近成績および条件一致履歴（個体PCI・レースRPCI・ラップ構造付き）を取得する",
+      "output_summary": "直近走と全収録期間からの条件一致走（着順、着差、上がり、PCI、RPCI、ラップ構造、終盤減速幅、コーナー順位、クラス事実）",
       "date_policy": "レース前実績",
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "recent_runsは既定5。condition_runsは既定0で、指定すると直近の外にある同材質/距離/コース履歴も探す。",
       "source_file": "src/jvdata_bridge_mcp/tools/race/recent_form.py",
-      "source_line": 237,
+      "source_line": 253,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -4154,6 +4206,45 @@
                 "description": "過去レースの上がり3F。秒",
                 "title": "Back 3F"
               },
+              "rpci": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "過去レース全体のRPCI（52超=瞬発力戦、48未満=持続消耗戦）",
+                "title": "Rpci"
+              },
+              "lap_regime": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "RPCIに基づくラップ構造（sustained_pace / balanced_pace / closing_sprint）",
+                "title": "Lap Regime"
+              },
+              "final_furlong_deceleration_seconds": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "ラスト1F減速幅（L1-L2秒。負値=終盤加速ラップ、正値=減速ラップ）",
+                "title": "Final Furlong Deceleration Seconds"
+              },
               "race_laps": {
                 "anyOf": [
                   {
@@ -4287,6 +4378,19 @@
                 "default": null,
                 "description": "上がり3ハロン。秒",
                 "title": "Last Three Furlongs Seconds"
+              },
+              "pci": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "当該馬の個体PCI（50超=後半加速瞬発型、50未満=前半負荷持続型）",
+                "title": "Pci"
               },
               "corner_1_position": {
                 "anyOf": [
@@ -5020,13 +5124,13 @@
     },
     {
       "name": "race_condition_change_facts",
-      "purpose": "前走からの条件変化と全経歴を確認する",
-      "output_summary": "items: 今回条件・前走・距離/材質/場/クラス/騎手/斤量差・間隔・全経歴集計",
+      "purpose": "出走馬の前走からの条件替わり・枠順変化・シリーズ出走順・条件変化タグを取得する",
+      "output_summary": "距離・走路・クラス・枠番・斤量・騎手・間隔の変化、60日以上間隔基準のシリーズ出走順、条件変化タグ、JRA通算条件別出走数",
       "date_policy": "レース前実績",
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "recent_runsは説明に返す近走数。全経歴の集計は別に行う。間隔は最後に収録されたJRA出走からの日数。",
       "source_file": "src/jvdata_bridge_mcp/tools/race/condition_changes.py",
-      "source_line": 827,
+      "source_line": 934,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -5614,6 +5718,10 @@
                 "$ref": "#/$defs/ConditionValueChange",
                 "description": "馬場状態変更"
               },
+              "frame": {
+                "$ref": "#/$defs/ConditionValueChange",
+                "description": "枠番変更（負=内枠替わり、正=外枠替わり）"
+              },
               "interval_days": {
                 "anyOf": [
                   {
@@ -5639,6 +5747,27 @@
                 "default": null,
                 "description": "間隔区分",
                 "title": "Interval Category"
+              },
+              "starts_in_current_campaign": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "60日以上の収録JRA間隔を区切りとした今シリーズ出走順（1=間隔明け初戦、2=叩き2走目）",
+                "title": "Starts In Current Campaign"
+              },
+              "condition_shock_tags": {
+                "description": "前走比の条件変化・ローテ記述タグ（距離短縮/延長、芝ダ替わり、内外枠替わり、叩きN走目等）",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Condition Shock Tags",
+                "type": "array"
               },
               "jockey_changed": {
                 "anyOf": [
@@ -5869,6 +5998,19 @@
             "additionalProperties": false,
             "description": "今回の出走条件。",
             "properties": {
+              "frame_number": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "今回の枠番",
+                "title": "Frame Number"
+              },
               "jockey_name": {
                 "anyOf": [
                   {
@@ -6153,6 +6295,19 @@
                 "default": null,
                 "description": "前走の分析対象頭数",
                 "title": "Field Size"
+              },
+              "frame_number": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "前走枠番",
+                "title": "Frame Number"
               },
               "finish_position": {
                 "$ref": "#/$defs/FinishPositionFact",
@@ -8115,13 +8270,13 @@
     },
     {
       "name": "get_horse_details",
-      "purpose": "競走馬のプロフィールと累計情報を確認する",
-      "output_summary": "horses: 登録状態・父/母/母父名・所属・調教師・所有/生産・賞金・脚質累計等",
+      "purpose": "競走馬の基本プロフィール、父系・母父系統、5代クロス構成を取得する",
+      "output_summary": "馬名・生年月日・毛色・父母母父・大系統/小系統・5代クロス・所属・賞金・脚質集計",
       "date_policy": "現在収録",
       "date_detail": "現在DBに収録された基本情報・原票の値。対象レース以前への履歴再集計や時刻による足切りはしない。現在の実世界や当日速報まで同期済みであることは保証しない。",
       "notes": "入力スキーマ上は両方省略可だが、実行時にhorse_nameかketto_toroku_bangoの少なくとも一方が必要。",
       "source_file": "src/jvdata_bridge_mcp/tools/horse/details.py",
-      "source_line": 106,
+      "source_line": 129,
       "inputSchema": {
         "properties": {
           "horse_name": {
@@ -8281,6 +8436,32 @@
                 "description": "父馬名",
                 "title": "Sire Name"
               },
+              "sire_sub_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "父の小系統",
+                "title": "Sire Sub System"
+              },
+              "sire_major_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "父の大系統",
+                "title": "Sire Major System"
+              },
               "dam_name": {
                 "anyOf": [
                   {
@@ -8306,6 +8487,53 @@
                 "default": null,
                 "description": "母父名",
                 "title": "Dam Sire Name"
+              },
+              "dam_sire_sub_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "母父の小系統",
+                "title": "Dam Sire Sub System"
+              },
+              "dam_sire_major_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "母父の大系統",
+                "title": "Dam Sire Major System"
+              },
+              "inbreeding_5gen": {
+                "description": "5代以内の最小共通祖先クロス",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Inbreeding 5Gen",
+                "type": "array"
+              },
+              "mating_structure": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "配合構造（緊張と緩和）",
+                "title": "Mating Structure"
               },
               "birth_date": {
                 "anyOf": [
@@ -12284,13 +12512,13 @@
     },
     {
       "name": "race_pace_course_profile",
-      "purpose": "同コース・同距離の序盤/終盤時計を集計する",
-      "output_summary": "profiles/matched_profiles、件数・平均/ばらつき・有効N・根拠期間・条件/コース世代情報",
+      "purpose": "対象コースの過去ペース統計（前半/後半3F・4F、平均RPCI、終盤減速幅）を取得する",
+      "output_summary": "全体および公式年齢条件・グレード一致集団の平均前後3F/4F、平均RPCI、コースラップ特性、平均ラスト1F減速幅、区間窓比較",
       "date_policy": "レース前実績",
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "lookback_days=0は日数制限なし。history_start_dateは下限。既定では確認済みコース変更境界を適用し、条件一致の別集団も返す。馬場を省略しても当日の値を勝手に入れない。",
       "source_file": "src/jvdata_bridge_mcp/tools/pace/course_profile.py",
-      "source_line": 168,
+      "source_line": 216,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -12535,6 +12763,45 @@
                 "default": null,
                 "description": "平均上がり4ハロン。秒",
                 "title": "Average Last Four Furlongs"
+              },
+              "average_rpci": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "平均RPCI（52超=瞬発力戦傾向、48未満=持続消耗戦傾向）",
+                "title": "Average Rpci"
+              },
+              "course_lap_character": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "平均RPCIに基づくコースラップ特性（sustained_pace / balanced_pace / closing_sprint）",
+                "title": "Course Lap Character"
+              },
+              "average_final_furlong_deceleration_seconds": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "平均ラスト1F減速幅（L1-L2秒。負値=加速、正値=減速）",
+                "title": "Average Final Furlong Deceleration Seconds"
               },
               "average_starters": {
                 "anyOf": [
@@ -14884,13 +15151,13 @@
     },
     {
       "name": "bloodline_scoreboard",
-      "purpose": "出走各馬の父・母・母父、3代内クロス、父・母父のコース適性を一覧する",
-      "output_summary": "scoreboard: 馬番・馬名・父/母/母父/父父・3代内クロス・父および母父の同条件出走/勝利/3着内/縮小率・父の道悪複勝率",
+      "purpose": "対象レース出走馬の父系・母父系統、5代クロス、ニックス、同場・道悪適性を一覧する",
+      "output_summary": "大系統・小系統、5代最小共通祖先クロス・配合構造、対象馬除外の父・母父・父×母父大系統ニックス・同場・道悪の階層縮小統計",
       "date_policy": "レース前実績",
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "3代血統は馬マスターの現在収録系譜を使い、父・母父の同場/同走路/距離帯（±200m）成績と道悪実績は対象レース前の完了実績からベイズ縮小付きで集計する（自身除外）。",
       "source_file": "src/jvdata_bridge_mcp/tools/bloodline/scoreboard.py",
-      "source_line": 192,
+      "source_line": 248,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -14971,6 +15238,32 @@
                 "description": "父の繁殖登録番号",
                 "title": "Sire Breeding Id"
               },
+              "sire_sub_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "父の小系統",
+                "title": "Sire Sub System"
+              },
+              "sire_major_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "父の大系統",
+                "title": "Sire Major System"
+              },
               "dam_name": {
                 "anyOf": [
                   {
@@ -15010,6 +15303,32 @@
                 "description": "母父の繁殖登録番号",
                 "title": "Dam Sire Breeding Id"
               },
+              "bms_sub_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "母父の小系統",
+                "title": "Bms Sub System"
+              },
+              "bms_major_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "母父の大系統",
+                "title": "Bms Major System"
+              },
               "inbreeding_3gen": {
                 "description": "3代以内インブリード",
                 "items": {
@@ -15017,6 +15336,34 @@
                 },
                 "title": "Inbreeding 3Gen",
                 "type": "array"
+              },
+              "inbreeding_5gen": {
+                "description": "5代以内の最小共通祖先クロス",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Inbreeding 5Gen",
+                "type": "array"
+              },
+              "full_sibling_crosses": {
+                "description": "全きょうだいクロス",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Full Sibling Crosses",
+                "type": "array"
+              },
+              "inbreeding_coefficient_5gen": {
+                "default": 0.0,
+                "description": "5代近交係数",
+                "title": "Inbreeding Coefficient 5Gen",
+                "type": "number"
+              },
+              "mating_structure": {
+                "default": "outcross",
+                "description": "配合構造（緊張と緩和）",
+                "title": "Mating Structure",
+                "type": "string"
               },
               "sire_course_starts": {
                 "default": 0,
@@ -15094,6 +15441,31 @@
                 "description": "父産駒の縮小推定複勝率（0〜1）",
                 "title": "Sire Shrunk Top3 Rate"
               },
+              "sire_venue_starts": {
+                "default": 0,
+                "description": "父産駒の同競馬場・同走路材質出走数（対象馬除外）",
+                "title": "Sire Venue Starts",
+                "type": "integer"
+              },
+              "sire_venue_top3": {
+                "default": 0,
+                "description": "父産駒の同競馬場・同走路材質3着以内数",
+                "title": "Sire Venue Top3",
+                "type": "integer"
+              },
+              "sire_venue_shrunk_top3_rate": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "父産駒の同競馬場・同走路材質縮小複勝率（0〜1）",
+                "title": "Sire Venue Shrunk Top3 Rate"
+              },
               "bms_course_starts": {
                 "default": 0,
                 "description": "母父産駒の同走路±200m出走数（対象馬除外）",
@@ -15144,6 +15516,57 @@
                 "description": "母父産駒の縮小推定複勝率（0〜1）",
                 "title": "Bms Shrunk Top3 Rate"
               },
+              "nick_starts": {
+                "default": 0,
+                "description": "父×母父大系統ニックスの同走路±200m出走数（対象馬除外）",
+                "title": "Nick Starts",
+                "type": "integer"
+              },
+              "nick_top3": {
+                "default": 0,
+                "description": "父×母父大系統ニックスの同走路±200m 3着以内数",
+                "title": "Nick Top3",
+                "type": "integer"
+              },
+              "nick_raw_top3_rate": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "父×母父大系統ニックスの複勝率（0〜1）",
+                "title": "Nick Raw Top3 Rate"
+              },
+              "nick_shrunk_top3_rate": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "父縮小率を事前分布に15走階層縮小したニックス複勝率（0〜1）",
+                "title": "Nick Shrunk Top3 Rate"
+              },
+              "nick_lift": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "ニックス相乗差分（nick_shrunk_top3_rate - sire_shrunk_top3_rate）",
+                "title": "Nick Lift"
+              },
               "sire_wet_starts": {
                 "default": 0,
                 "description": "父産駒の同走路・道悪（稍重〜不良）出走数",
@@ -15169,6 +15592,19 @@
                 "description": "父産駒の同走路・道悪複勝率（0〜1）",
                 "title": "Sire Wet Top3 Rate"
               },
+              "sire_wet_shrunk_top3_rate": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "父産駒の同走路・道悪縮小複勝率（0〜1）",
+                "title": "Sire Wet Shrunk Top3 Rate"
+              },
               "pedigree_aptitude_score": {
                 "anyOf": [
                   {
@@ -15179,7 +15615,7 @@
                   }
                 ],
                 "default": null,
-                "description": "父65%+母父35%の縮小推定複勝率に基づく血統適性指標（記述統計）",
+                "description": "父距離40%+ニックス15%+父同場10%+母父距離35%の階層縮小推定複勝率に基づく記述適性指標",
                 "title": "Pedigree Aptitude Score"
               }
             },
@@ -15199,6 +15635,19 @@
             "description": "レースコード",
             "title": "Race Code",
             "type": "string"
+          },
+          "venue_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "対象競馬場コード",
+            "title": "Venue Code"
           },
           "surface": {
             "anyOf": [
@@ -15253,7 +15702,7 @@
             "type": "string"
           },
           "score_semantics": {
-            "default": "descriptive_sire_and_bms_course_aptitude; target_horse_excluded; shrunk_with_20_prior_starts; 0.65*sire_shrunk_top3_rate+0.35*bms_shrunk_top3_rate",
+            "default": "descriptive_hierarchical_pedigree_aptitude; target_horse_excluded; 0.40*sire_shrunk_top3+0.15*nick_shrunk_top3+0.10*sire_venue_shrunk_top3+0.35*bms_shrunk_top3",
             "title": "Score Semantics",
             "type": "string"
           },
@@ -15275,13 +15724,13 @@
     },
     {
       "name": "bloodline_fetch_pedigree",
-      "purpose": "対象馬の血統表を取得する",
-      "output_summary": "馬名・父/母/母父要約、inbreeding（3代内クロスと血量）、pedigrees（第1〜3世代14祖先のID・名称・父母側・関係コード）",
+      "purpose": "指定馬番の最大5代血統表、父系・母父系統、5代クロス血量と配合構造を取得する",
+      "output_summary": "父母・母父、大系統・小系統、5代最小共通祖先クロス・血量・全きょうだいクロス・近交係数・配合構造と最大62祖先の世代別血統表",
       "date_policy": "現在収録",
       "date_detail": "現在DBに収録された基本情報・原票の値。対象レース以前への履歴再集計や時刻による足切りはしない。現在の実世界や当日速報まで同期済みであることは保証しない。",
       "notes": "race_codeとhorse_numberで馬を特定し、馬マスターの3代血統（14祖先）と3代内インブリードを返す。出走結果の集計ではない。",
       "source_file": "src/jvdata_bridge_mcp/tools/bloodline/pedigree.py",
-      "source_line": 71,
+      "source_line": 106,
       "inputSchema": {
         "properties": {
           "horse_number": {
@@ -15300,6 +15749,14 @@
             "description": "対象レースを識別する16桁のレースコード",
             "title": "Race Code",
             "type": "string"
+          },
+          "max_generation": {
+            "default": 5,
+            "description": "展開する最大血統世代（3〜5、既定5）",
+            "maximum": 5,
+            "minimum": 3,
+            "title": "Max Generation",
+            "type": "integer"
           }
         },
         "required": [
@@ -15311,6 +15768,53 @@
       },
       "outputSchema": {
         "$defs": {
+          "PedigreeCrossItem": {
+            "additionalProperties": false,
+            "description": "最小共通祖先へ集約したインブリード（クロス）1件の詳細。",
+            "properties": {
+              "ancestor_name": {
+                "description": "共通祖先名",
+                "title": "Ancestor Name",
+                "type": "string"
+              },
+              "ancestor_breeding_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "共通祖先の繁殖登録番号",
+                "title": "Ancestor Breeding Id"
+              },
+              "formula": {
+                "description": "世代構成（例: 3x4）",
+                "title": "Formula",
+                "type": "string"
+              },
+              "blood_share": {
+                "description": "血量比率（0〜1。例: 3x4は0.1875=18.75%）",
+                "title": "Blood Share",
+                "type": "number"
+              },
+              "is_cross_side": {
+                "description": "父系と母系を跨ぐクロスか",
+                "title": "Is Cross Side",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "ancestor_name",
+              "formula",
+              "blood_share",
+              "is_cross_side"
+            ],
+            "title": "PedigreeCrossItem",
+            "type": "object"
+          },
           "PedigreeItem": {
             "additionalProperties": false,
             "description": "指定馬番の世代別血統表の1件。",
@@ -15361,7 +15865,7 @@
                   }
                 ],
                 "default": null,
-                "description": "血統表上の位置",
+                "description": "血統表上の位置（1〜62）",
                 "title": "Pedigree Position"
               },
               "relation_code": {
@@ -15400,7 +15904,7 @@
                   }
                 ],
                 "default": null,
-                "description": "世代",
+                "description": "世代（1〜5）",
                 "title": "Generation"
               },
               "parent_side": {
@@ -15451,7 +15955,7 @@
             "type": "object"
           }
         },
-        "description": "指定馬番の世代別血統表と主要血統要約。",
+        "description": "指定馬番の世代別血統表、父系・母父系統、5代クロスと緊張・緩和構造。",
         "properties": {
           "race_code": {
             "default": "",
@@ -15511,6 +16015,32 @@
             "description": "父馬名",
             "title": "Sire Name"
           },
+          "sire_sub_system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "父の小系統（JRA-VAN系統分類）",
+            "title": "Sire Sub System"
+          },
+          "sire_major_system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "父の大系統",
+            "title": "Sire Major System"
+          },
           "dam_name": {
             "anyOf": [
               {
@@ -15537,6 +16067,32 @@
             "description": "母父名（ブルードメアサイアー）",
             "title": "Dam Sire Name"
           },
+          "dam_sire_sub_system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "母父の小系統",
+            "title": "Dam Sire Sub System"
+          },
+          "dam_sire_major_system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "母父の大系統",
+            "title": "Dam Sire Major System"
+          },
           "inbreeding_3gen": {
             "description": "3代以内のインブリード構成",
             "items": {
@@ -15545,8 +16101,44 @@
             "title": "Inbreeding 3Gen",
             "type": "array"
           },
+          "inbreeding_5gen": {
+            "description": "5代以内の最小共通祖先クロス構成",
+            "items": {
+              "type": "string"
+            },
+            "title": "Inbreeding 5Gen",
+            "type": "array"
+          },
+          "cross_details_5gen": {
+            "description": "5代クロスの血量・世代詳細",
+            "items": {
+              "$ref": "#/$defs/PedigreeCrossItem"
+            },
+            "title": "Cross Details 5Gen",
+            "type": "array"
+          },
+          "full_sibling_crosses": {
+            "description": "全きょうだいクロス（該当する場合）",
+            "items": {
+              "type": "string"
+            },
+            "title": "Full Sibling Crosses",
+            "type": "array"
+          },
+          "inbreeding_coefficient_5gen": {
+            "default": 0.0,
+            "description": "5代血統表に基づくWright近交係数",
+            "title": "Inbreeding Coefficient 5Gen",
+            "type": "number"
+          },
+          "mating_structure": {
+            "default": "outcross",
+            "description": "配合構造（outcross=5代アウトブリード緩和 / linebreeding / close_inbreeding / distant_linebreeding）",
+            "title": "Mating Structure",
+            "type": "string"
+          },
           "pedigrees": {
-            "description": "世代別血統表",
+            "description": "世代別血統表（最大5代・62スロット）",
             "items": {
               "$ref": "#/$defs/PedigreeItem"
             },
@@ -15563,13 +16155,13 @@
     },
     {
       "name": "bloodline_distance_bias",
-      "purpose": "父産駒・同母馬の距離帯成績を確認する",
-      "output_summary": "biases: 父産駒・同母産駒の標本頭数・出走/勝利/3着内・生/縮小勝率と複勝率・根拠期間",
+      "purpose": "父産駒・母父産駒・同母馬・ニックスの距離適性と出走馬別5代血統・系統要約を分析する",
+      "output_summary": "対象馬除外の父・母・母父別距離成績（縮小推定・系統名付き）および出走馬別の5代クロス・系統・父×母父大系統ニックス要約",
       "date_policy": "レース前実績",
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "馬マスターの父ID・母IDで産駒を特定し、対象馬自身を除外して対象レース前の完了実績を集計する。distance_toleranceは既定±200m。first_stored_run_onlyは保存履歴の最初を意味し、生涯初走を保証しない。",
       "source_file": "src/jvdata_bridge_mcp/tools/bloodline/distance_bias.py",
-      "source_line": 131,
+      "source_line": 188,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -15680,6 +16272,32 @@
                 ],
                 "default": null,
                 "title": "Ancestor Breeding Id"
+              },
+              "ancestor_sub_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "祖先の小系統（種牡馬の場合）",
+                "title": "Ancestor Sub System"
+              },
+              "ancestor_major_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "祖先の大系統（種牡馬の場合）",
+                "title": "Ancestor Major System"
               },
               "family_scope": {
                 "default": "unknown",
@@ -15925,9 +16543,203 @@
             ],
             "title": "BloodlineDistanceBiasItem",
             "type": "object"
+          },
+          "RunnerPedigreeSummary": {
+            "additionalProperties": false,
+            "description": "出走馬ごとの父系・母父系統、5代クロス構造、父×母父大系統ニックス要約。",
+            "properties": {
+              "horse_number": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "馬番",
+                "title": "Horse Number"
+              },
+              "horse_id": {
+                "description": "競走馬ID",
+                "title": "Horse Id",
+                "type": "string"
+              },
+              "horse_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "馬名",
+                "title": "Horse Name"
+              },
+              "sire_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "父馬名",
+                "title": "Sire Name"
+              },
+              "sire_sub_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "父の小系統",
+                "title": "Sire Sub System"
+              },
+              "sire_major_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "父の大系統",
+                "title": "Sire Major System"
+              },
+              "dam_sire_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "母父名（BMS）",
+                "title": "Dam Sire Name"
+              },
+              "bms_sub_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "母父の小系統",
+                "title": "Bms Sub System"
+              },
+              "bms_major_system": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "母父の大系統",
+                "title": "Bms Major System"
+              },
+              "inbreeding_3gen": {
+                "description": "3代以内インブリード",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Inbreeding 3Gen",
+                "type": "array"
+              },
+              "inbreeding_5gen": {
+                "description": "5代以内の最小共通祖先クロス",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Inbreeding 5Gen",
+                "type": "array"
+              },
+              "full_sibling_crosses": {
+                "description": "全きょうだいクロス",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Full Sibling Crosses",
+                "type": "array"
+              },
+              "inbreeding_coefficient_5gen": {
+                "default": 0.0,
+                "description": "5代近交係数",
+                "title": "Inbreeding Coefficient 5Gen",
+                "type": "number"
+              },
+              "mating_structure": {
+                "default": "outcross",
+                "description": "配合構造（緊張と緩和）",
+                "title": "Mating Structure",
+                "type": "string"
+              },
+              "nick_starts": {
+                "default": 0,
+                "description": "父×母父大系統ニックスの同条件出走数（対象馬除外）",
+                "title": "Nick Starts",
+                "type": "integer"
+              },
+              "nick_top3": {
+                "default": 0,
+                "description": "父×母父大系統ニックスの同条件3着以内数",
+                "title": "Nick Top3",
+                "type": "integer"
+              },
+              "nick_shrunk_top3_rate": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "階層縮小ニックス複勝率（0〜1）",
+                "title": "Nick Shrunk Top3 Rate"
+              },
+              "nick_lift": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "父基準とのニックス複勝率差分",
+                "title": "Nick Lift"
+              }
+            },
+            "required": [
+              "horse_id"
+            ],
+            "title": "RunnerPedigreeSummary",
+            "type": "object"
           }
         },
-        "description": "対象出走馬の血統祖先と距離別成績。",
+        "description": "対象出走馬の血統祖先距離別成績および出走馬別5代配合・系統・ニックス要約。",
         "properties": {
           "result_policy": {
             "default": "complete_official_or_provisional; provisional_can_be_revised",
@@ -15941,6 +16753,14 @@
             },
             "title": "Biases",
             "type": "array"
+          },
+          "runner_pedigrees": {
+            "description": "出走馬別の父系・母父系統、5代クロス構造、父×母父大系統ニックス要約",
+            "items": {
+              "$ref": "#/$defs/RunnerPedigreeSummary"
+            },
+            "title": "Runner Pedigrees",
+            "type": "array"
           }
         },
         "required": [
@@ -15952,13 +16772,13 @@
     },
     {
       "name": "bloodline_form_profile",
-      "purpose": "対象馬の3代血統・近走・自身の条件実績・父/母父の距離と馬場適性を併記する",
-      "output_summary": "profile: 父/母/母父/3代内クロス、世代別祖先、直近最大5走、自身の同走路・距離帯実績、父/母父の同距離帯・道悪縮小成績",
+      "purpose": "指定馬番の5代血統・系統・重複なし近走（PCI付）・距離馬場/条件替わり別適性を取得する",
+      "output_summary": "5代クロス・系統・配合構造、近走明細（PCI付）、対象馬自身・父産駒・母父産駒の距離帯×馬場別成績と父産駒の条件替わり実績",
       "date_policy": "レース前実績",
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "血統は現在収録の3代系譜。近走・自身の同走路/距離帯実績・父/母父の同距離帯および道悪実績は対象レース前の完了実績から重複なく1レコードで返す。",
       "source_file": "src/jvdata_bridge_mcp/tools/bloodline/form_profile.py",
-      "source_line": 266,
+      "source_line": 405,
       "inputSchema": {
         "properties": {
           "horse_number": {
@@ -16181,6 +17001,19 @@
                 "description": "着順",
                 "title": "Finish Position"
               },
+              "elapsed_seconds": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "走破タイム。秒",
+                "title": "Elapsed Seconds"
+              },
               "time_difference_seconds": {
                 "anyOf": [
                   {
@@ -16206,6 +17039,19 @@
                 "default": null,
                 "description": "上がり3ハロン。秒",
                 "title": "Last Three Furlongs Seconds"
+              },
+              "pci": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "個体PCI（50超=後半加速瞬発型、50未満=持続消耗型）",
+                "title": "Pci"
               },
               "running_style": {
                 "default": "unknown",
@@ -16243,9 +17089,69 @@
             ],
             "title": "HorseRecentFormRun",
             "type": "object"
+          },
+          "TransitionAptitudeBucket": {
+            "additionalProperties": false,
+            "description": "父産駒の条件替わり（芝ダ替わり・距離短縮/延長・同競馬場）別の成績サマリー1件。",
+            "properties": {
+              "transition_type": {
+                "description": "条件区分（surface_switch_to_target / shortening_200m_plus / extension_200m_plus / target_venue）",
+                "title": "Transition Type",
+                "type": "string"
+              },
+              "starts": {
+                "description": "該当出走数（対象馬除外）",
+                "title": "Starts",
+                "type": "integer"
+              },
+              "wins": {
+                "description": "勝利数",
+                "title": "Wins",
+                "type": "integer"
+              },
+              "top3_finishes": {
+                "description": "3着以内数",
+                "title": "Top3 Finishes",
+                "type": "integer"
+              },
+              "win_rate": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "勝率（0〜1）",
+                "title": "Win Rate"
+              },
+              "top3_rate": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "複勝率（0〜1）",
+                "title": "Top3 Rate"
+              }
+            },
+            "required": [
+              "transition_type",
+              "starts",
+              "wins",
+              "top3_finishes"
+            ],
+            "title": "TransitionAptitudeBucket",
+            "type": "object"
           }
         },
-        "description": "対象馬の血統構成、重複なし近走フォーム、距離・馬場適性。",
+        "description": "対象馬の5代血統構成・系統、重複なし近走フォーム、距離・馬場・条件替わり別適性。",
         "properties": {
           "race_code": {
             "default": "",
@@ -16318,6 +17224,32 @@
             "description": "父馬名",
             "title": "Sire Name"
           },
+          "sire_sub_system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "父の小系統",
+            "title": "Sire Sub System"
+          },
+          "sire_major_system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "父の大系統",
+            "title": "Sire Major System"
+          },
           "dam_name": {
             "anyOf": [
               {
@@ -16344,6 +17276,32 @@
             "description": "母父名（BMS）",
             "title": "Dam Sire Name"
           },
+          "bms_sub_system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "母父の小系統",
+            "title": "Bms Sub System"
+          },
+          "bms_major_system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "母父の大系統",
+            "title": "Bms Major System"
+          },
           "inbreeding_3gen": {
             "description": "3代以内インブリード",
             "items": {
@@ -16351,6 +17309,34 @@
             },
             "title": "Inbreeding 3Gen",
             "type": "array"
+          },
+          "inbreeding_5gen": {
+            "description": "5代以内の最小共通祖先クロス",
+            "items": {
+              "type": "string"
+            },
+            "title": "Inbreeding 5Gen",
+            "type": "array"
+          },
+          "full_sibling_crosses": {
+            "description": "全きょうだいクロス",
+            "items": {
+              "type": "string"
+            },
+            "title": "Full Sibling Crosses",
+            "type": "array"
+          },
+          "inbreeding_coefficient_5gen": {
+            "default": 0.0,
+            "description": "5代近交係数",
+            "title": "Inbreeding Coefficient 5Gen",
+            "type": "number"
+          },
+          "mating_structure": {
+            "default": "outcross",
+            "description": "配合構造（緊張と緩和）",
+            "title": "Mating Structure",
+            "type": "string"
           },
           "recent_runs": {
             "description": "重複なし近走フォーム",
@@ -16382,6 +17368,14 @@
               "$ref": "#/$defs/AptitudeBucket"
             },
             "title": "Bms Progeny Aptitude",
+            "type": "array"
+          },
+          "sire_transition_aptitude": {
+            "description": "父産駒の対象走路における条件替わり（芝ダ替わり・距離短縮/延長・同場）実績（対象馬除外）",
+            "items": {
+              "$ref": "#/$defs/TransitionAptitudeBucket"
+            },
+            "title": "Sire Transition Aptitude",
             "type": "array"
           }
         },
@@ -16896,13 +17890,13 @@
     },
     {
       "name": "course_distance_insight",
-      "purpose": "指定コース・距離（またはrace_codeの条件）の時計分布・ペース傾向・コースレコードを集計する",
-      "output_summary": "対象コース情報、前後半3F・上がり平均、ペース区分比率、馬場状態別勝ち時計（平均・中央値・P25）、コースレコード、boundary",
+      "purpose": "競馬場・距離・走路別のペース区分・平均RPCI・馬場別タイム基準・公式レコードを取得する",
+      "output_summary": "対象コースの平均RPCI・ラップ特性、ハイ/ミドル/スロー別発生率と勝ち馬脚質、馬場状態別勝ちタイム基準、コースレコード",
       "date_policy": "レース指定可",
       "date_detail": "race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬の履歴/実績・騎手・コース・調教師距離適性は現在までの完了実績、馬比較は馬マスターの現在収録値、調教師平地成績は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。",
       "notes": "race_codeのみ、またはracecourse_code+distance（+track_code）で指定。完了結果だけを使い、馬場状態別の勝ち時計中央値・四分位と前後半3F差によるペース区分、保存レコードを返す。",
       "source_file": "src/jvdata_bridge_mcp/tools/course/distance_insight.py",
-      "source_line": 255,
+      "source_line": 271,
       "inputSchema": {
         "properties": {
           "racecourse_code": {
@@ -17056,6 +18050,32 @@
                 "default": null,
                 "description": "平均上がり3ハロン。秒",
                 "title": "Average Last Three Furlongs"
+              },
+              "average_rpci": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "平均RPCI（52超=瞬発力戦傾向、48未満=持続消耗戦傾向）",
+                "title": "Average Rpci"
+              },
+              "course_lap_character": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "平均RPCIに基づくコースラップ特性（sustained_pace / balanced_pace / closing_sprint）",
+                "title": "Course Lap Character"
               },
               "average_starters": {
                 "anyOf": [
@@ -17335,6 +18355,19 @@
                 "default": null,
                 "description": "平均上がり3F。秒",
                 "title": "Avg Last 3F"
+              },
+              "avg_rpci": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "該当ペース区分での平均RPCI",
+                "title": "Avg Rpci"
               },
               "avg_winner_last_3f": {
                 "anyOf": [

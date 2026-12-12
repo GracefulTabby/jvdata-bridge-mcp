@@ -110,4 +110,3 @@ def test_odd_distance_laps_and_jump_do_not_invent_600m_opening() -> None:
     assert final_furlong_deceleration(2000, "11", tokyo_laps) == 0.0
     accel_laps = [*tokyo_laps[:-2], 11.4, 11.0]
     assert final_furlong_deceleration(2000, "11", accel_laps) == -0.4
-

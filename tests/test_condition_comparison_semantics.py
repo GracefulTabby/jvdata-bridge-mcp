@@ -82,4 +82,3 @@ def test_frame_shift_campaign_index_and_shock_tags() -> None:
         "tight_turnaround_after_close_effort",
         "first_stored_jra_surface",
     }
-

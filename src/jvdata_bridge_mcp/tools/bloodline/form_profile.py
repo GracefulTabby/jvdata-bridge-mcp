@@ -485,14 +485,18 @@ def build_bloodline_form_profile_tool(database: JvDataDatabase) -> Callable[...,
                     finish_position=int(row["finish_position"]) if row.get("finish_position") is not None else None,
                     elapsed_seconds=elapsed,
                     time_difference_seconds=(
-                        float(row["time_difference_seconds"]) if row.get("time_difference_seconds") is not None else None
+                        float(row["time_difference_seconds"])
+                        if row.get("time_difference_seconds") is not None
+                        else None
                     ),
                     last_three_furlongs_seconds=l3f,
                     pci=compute_pci(dist, elapsed, l3f, t_code),
                     running_style=normalize_running_style(
                         str(row["running_style_code"]) if row.get("running_style_code") is not None else None
                     ),
-                    is_final_result=row.get("is_final_result") if isinstance(row.get("is_final_result"), bool) else None,
+                    is_final_result=row.get("is_final_result")
+                    if isinstance(row.get("is_final_result"), bool)
+                    else None,
                     result_status_code=str(row["result_status_code"]) if row.get("result_status_code") else None,
                 )
             )

@@ -38,9 +38,7 @@ class RaceLaps(BaseModel):
         default=None, description="前3F-後3F（同距離600m窓が比較可能な場合のみ。負=前傾ハイペース、正=スロー）"
     )
     pace_regime: str | None = Field(default=None, description="high/even/slow（前後600m比較可能な平地のみ）")
-    rpci: float | None = Field(
-        default=None, description="レース全体のRPCI（52超=瞬発力戦、48未満=持続消耗戦）"
-    )
+    rpci: float | None = Field(default=None, description="レース全体のRPCI（52超=瞬発力戦、48未満=持続消耗戦）")
     lap_regime: str | None = Field(
         default=None, description="RPCIに基づくラップ構造（sustained_pace / balanced_pace / closing_sprint）"
     )
@@ -437,9 +435,7 @@ def build_race_evidence_collector_tool(database: JvDataDatabase) -> Callable[...
                 pace_regime=pace_regime,
                 rpci=rpci_val,
                 lap_regime=classify_lap_regime(rpci_val),
-                final_furlong_deceleration_seconds=final_furlong_deceleration(
-                    dist_val, t_code_val, lap_times_clean
-                ),
+                final_furlong_deceleration_seconds=final_furlong_deceleration(dist_val, t_code_val, lap_times_clean),
                 lap_times=lap_times_clean,
                 lap_segment_lengths_meters=lap_segment_lengths(lap_row.get("distance"), lap_row.get("track_code")),
                 lap_windows={

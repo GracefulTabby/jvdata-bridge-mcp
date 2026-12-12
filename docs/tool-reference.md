@@ -36,14 +36,14 @@
 | 4 | [`search_races`](#search_races) | 候補レースを検索する | 検索条件 | `grade`, `limit`, `race_name`, `racecourse_name`, `year`, `race_date`, `upcoming_only` | races: コード・日付・発走予定・場・レース番号・名称・条件クラス/年齢/斤量種別・距離・走路・登録頭数・グレード |
 | 5 | [`get_race_results`](#get_race_results) | レース結果・公式払戻または全頭台帳を取得する | 結果参照 | `race_code`, `race_name`, `year`, `include_all_entries`, `result_scope` | results: 着順・騎手/調教師・馬体重・時計/着差・通過順・脚質・最終単勝オッズ/人気・結果段階・出走状態、payouts: 公式払戻、件数/省略情報 |
 | 6 | [`get_graded_races`](#get_graded_races) | 重賞候補を検索する | 検索条件 | `grade`, `limit`, `racecourse_name`, `year`, `race_date`, `upcoming_only` | races: 重賞コード・開催日・発走予定・グレード・場・レース番号・名称/副題・年齢/斤量条件・距離・走路・登録頭数 |
-| 7 | [`race_evidence_collector`](#race_evidence_collector) | レース後の着順・時計・ラップ・公式払戻と状態をまとめて取得する | 結果参照 | `race_code`*, `result_scope` | レース条件/天候馬場、laps（前半/後半3F・ペースバランス付き）、items（着順・騎手・馬体重・時計・差・上がり・通過順・脚質・人気・状態）、payouts |
+| 7 | [`race_evidence_collector`](#race_evidence_collector) | 完了レースのラップ（RPCI・終盤減速幅付き）、馬別結果（個体PCI付き）、公式払戻を取得する | 結果参照 | `race_code`*, `result_scope` | 前後3F/4F・区間ラップ・RPCI・ラップ構造・終盤減速幅、馬別着順・時計・上がり・個体PCI・通過順位、公式払戻一覧 |
 | 8 | [`analyze_similar_races`](#analyze_similar_races) | 対象と条件が近い過去レースを探す | レース前実績 | `race_code`*, `limit`, `max_entry_difference`, `same_distance`, `same_grade`, `same_class`, `same_track_condition`, `same_weather` | summary（平均勝ち時計・前後半3F・勝ち馬脚質/枠ゾーン集計）とraces（類似競走の条件・頭数差・天候馬場・ラップ・勝ち馬情報） |
-| 9 | [`race_recent_form_facts`](#race_recent_form_facts) | 全出走馬の近走と条件一致履歴を取得する | レース前実績 | `race_code`*, `recent_runs`, `condition_runs` | runs/condition_runs: 場・着順・馬体重増減・時計/着差・前後半3F・上がり・通過順・クラス・出典・Fact ID・履歴被覆 |
+| 9 | [`race_recent_form_facts`](#race_recent_form_facts) | 出走馬の直近成績および条件一致履歴（個体PCI・レースRPCI・ラップ構造付き）を取得する | レース前実績 | `race_code`*, `recent_runs`, `condition_runs` | 直近走と全収録期間からの条件一致走（着順、着差、上がり、PCI、RPCI、ラップ構造、終盤減速幅、コーナー順位、クラス事実） |
 | 10 | [`race_opponent_class_facts`](#race_opponent_class_facts) | 過去の相手関係とクラスを確認する | レース前実績 | `race_code`*, `recent_runs` | items: 過去走、同走上位馬（対象レース前の後続勝利数付き）/今回同走馬、相手の対象前実績・完全速報状態 |
-| 11 | [`race_condition_change_facts`](#race_condition_change_facts) | 前走からの条件変化と全経歴を確認する | レース前実績 | `race_code`*, `recent_runs` | items: 今回条件・前走・距離/材質/場/クラス/騎手/斤量差・間隔・全経歴集計 |
+| 11 | [`race_condition_change_facts`](#race_condition_change_facts) | 出走馬の前走からの条件替わり・枠順変化・シリーズ出走順・条件変化タグを取得する | レース前実績 | `race_code`*, `recent_runs` | 距離・走路・クラス・枠番・斤量・騎手・間隔の変化、60日以上間隔基準のシリーズ出走順、条件変化タグ、JRA通算条件別出走数 |
 | 12 | [`race_forecast_context`](#race_forecast_context) | 独立した馬評価の材料を一括取得する入口 | 複合 | `race_code`*, `sections`, `include_position_branches`, `training_history_limit`, `observations`, `condition_history_limit`, `course_profile_options`, `detail_level` | 共通事実（detail_level対応）、boundary、現在出走変更、当日騎手成績、馬体重、WF、観測被覆・経過時間、欠損馬一覧付きモデル準備状態 |
 | 13 | [`search_horses`](#search_horses) | 馬名から競走馬を探す | 現在収録 | `horse_name`*, `limit` | horses: ID・馬名・性別・生年月日・現役/抹消状態・父/母/母父名・所属・調教師・馬主/生産者・賞金等 |
-| 14 | [`get_horse_details`](#get_horse_details) | 競走馬のプロフィールと累計情報を確認する | 現在収録 | `horse_name`, `ketto_toroku_bango` | horses: 登録状態・父/母/母父名・所属・調教師・所有/生産・賞金・脚質累計等 |
+| 14 | [`get_horse_details`](#get_horse_details) | 競走馬の基本プロフィール、父系・母父系統、5代クロス構成を取得する | 現在収録 | `horse_name`, `ketto_toroku_bango` | 馬名・生年月日・毛色・父母母父・大系統/小系統・5代クロス・所属・賞金・脚質集計 |
 | 15 | [`compare_horses`](#compare_horses) | 複数の馬のプロフィール・累計を比較する | レース指定可 | `horse_names`*, `race_code` | horses: 指定順のプロフィール・父/母父名・賞金・登録出走数・脚質累計、race_code指定時は対象レース前の出走/勝利/3着内/賞金/脚質集計とboundary |
 | 16 | [`analyze_horse_race_history`](#analyze_horse_race_history) | 馬の完了した過去走を新しい順で取得する | レース指定可 | `horse_name`, `ketto_toroku_bango`, `limit`, `race_code`, `result_scope` | history: 日付・場・条件クラス・距離/走路/馬場状態・着順・騎手/斤量/馬体重・時計/着差・前後半3F/上がり・通過順・過去の最終単勝オッズ/人気・脚質・結果段階、boundary |
 | 17 | [`analyze_horse_performance`](#analyze_horse_performance) | 馬の出走・勝利・3着内などを集計する | レース指定可 | `horse_name`, `ketto_toroku_bango`, `race_code`, `result_scope` | performances: 出走/勝数/2着/3着・勝率/連対率/複勝率・芝/ダート別成績・平均着順/人気/上がり・根拠期間・速報数、boundary |
@@ -55,18 +55,18 @@
 | 23 | [`race_pace_running_styles`](#race_pace_running_styles) | 出走各馬の脚質と位置変化を整理する | レース前実績 | `race_code`* | style_summary（脚質別頭数・直近5走逃げ経験頭数）とitems（主脚質・前走脚質・直近5走逃げ回数・得意距離区分・位置変化・脚質別成績） |
 | 24 | [`race_pace_identify_beneficiaries`](#race_pace_identify_beneficiaries) | 脚質別に展開を検討する候補を整理する | レース前実績 | `race_code`* | pace_outlook（先行勢頭数・単騎逃げ候補・想定ペース圧）、front_runners/stalkers/closers、騎手位置相関の候補、脚質不明馬 |
 | 25 | [`race_pace_jockey_tactics`](#race_pace_jockey_tactics) | 騎手の過去の前方/後方騎乗と位置を集計する | レース前実績 | `race_code`*, `reference_races` | tactics: 馬番・馬名・騎手（JC変更有無）・参照数・前方/後方騎乗数と率・平均1角/4角位置・平均着順 |
-| 26 | [`race_pace_course_profile`](#race_pace_course_profile) | 同コース・同距離の序盤/終盤時計を集計する | レース前実績 | `race_code`*, `lookback_days`, `ground`, `grade_code`, `condition_code`, `horse_age`, `history_start_date`, `include_matched_reference`, `use_current_configuration` | profiles/matched_profiles、件数・平均/ばらつき・有効N・根拠期間・条件/コース世代情報 |
+| 26 | [`race_pace_course_profile`](#race_pace_course_profile) | 対象コースの過去ペース統計（前半/後半3F・4F、平均RPCI、終盤減速幅）を取得する | レース前実績 | `race_code`*, `lookback_days`, `ground`, `grade_code`, `condition_code`, `horse_age`, `history_start_date`, `include_matched_reference`, `use_current_configuration` | 全体および公式年齢条件・グレード一致集団の平均前後3F/4F、平均RPCI、コースラップ特性、平均ラスト1F減速幅、区間窓比較 |
 | 27 | [`prediction_model_status`](#prediction_model_status) | 予測モデル4ツールの必要データ・不足理由・適用域を確認する | モデル準備 | `race_code`* | 速度行の被覆と欠損馬一覧（馬番・馬名・馬ID）、モデル資産の出所・状態、4ツールの必要データ・適用域・不足理由 |
 | 28 | [`get_horse_feature_matrix`](#get_horse_feature_matrix) | 出走各馬のモデル特徴量を取得する | モデル前日 | `race_code`*, `allow_partial_speed` | features: 馬別の指標（速度欠損時はnull）・履歴被覆。採用済みJSONではability_features・model_provenanceも返す |
 | 29 | [`simulate_race_scenarios`](#simulate_race_scenarios) | ペース指標とコーナー位置のシナリオを計算する | モデル前日 | `race_code`* | scenarios、各馬の序盤/4角位置分布、先頭/前2頭固定分岐、未較正/適用域 |
 | 30 | [`predict_race_probabilities`](#predict_race_probabilities) | 出走各馬の勝率・着順周辺確率・組合せ確率を返す | モデル前日 | `race_code`*, `combinations` | 勝率・2着内・3着内、モデル由来の組合せ確率、正規化確認、較正・出走変更の出典 |
 | 31 | [`get_composite_analysis`](#get_composite_analysis) | 11指標を重み付けして総合比較する | モデル前日 | `race_code`*, `aptitude_weight`, `recent_form_weight`, `distance_aptitude_weight`, `course_aptitude_weight`, `closing_weight`, `time_quality_weight`, `historical_market_weight`, `jockey_form_weight`, `trainer_form_weight`, `horse_jockey_form_weight`, `speed_quality_weight`, `allow_partial_speed` | horses（速度収録馬の各指標・市場あり/市場なし総合点・過去市場寄与・履歴信頼度）とunscored_horse_numbers |
-| 32 | [`bloodline_scoreboard`](#bloodline_scoreboard) | 出走各馬の父・母・母父、3代内クロス、父・母父のコース適性を一覧する | レース前実績 | `race_code`*, `limit` | scoreboard: 馬番・馬名・父/母/母父/父父・3代内クロス・父および母父の同条件出走/勝利/3着内/縮小率・父の道悪複勝率 |
-| 33 | [`bloodline_fetch_pedigree`](#bloodline_fetch_pedigree) | 対象馬の血統表を取得する | 現在収録 | `horse_number`*, `race_code`* | 馬名・父/母/母父要約、inbreeding（3代内クロスと血量）、pedigrees（第1〜3世代14祖先のID・名称・父母側・関係コード） |
-| 34 | [`bloodline_distance_bias`](#bloodline_distance_bias) | 父産駒・同母馬の距離帯成績を確認する | レース前実績 | `race_code`*, `distance_tolerance`, `horse_age`, `ground`, `first_stored_run_only` | biases: 父産駒・同母産駒の標本頭数・出走/勝利/3着内・生/縮小勝率と複勝率・根拠期間 |
-| 35 | [`bloodline_form_profile`](#bloodline_form_profile) | 対象馬の3代血統・近走・自身の条件実績・父/母父の距離と馬場適性を併記する | レース前実績 | `horse_number`*, `race_code`*, `recent_runs` | profile: 父/母/母父/3代内クロス、世代別祖先、直近最大5走、自身の同走路・距離帯実績、父/母父の同距離帯・道悪縮小成績 |
+| 32 | [`bloodline_scoreboard`](#bloodline_scoreboard) | 対象レース出走馬の父系・母父系統、5代クロス、ニックス、同場・道悪適性を一覧する | レース前実績 | `race_code`*, `limit` | 大系統・小系統、5代最小共通祖先クロス・配合構造、対象馬除外の父・母父・父×母父大系統ニックス・同場・道悪の階層縮小統計 |
+| 33 | [`bloodline_fetch_pedigree`](#bloodline_fetch_pedigree) | 指定馬番の最大5代血統表、父系・母父系統、5代クロス血量と配合構造を取得する | 現在収録 | `horse_number`*, `race_code`*, `max_generation` | 父母・母父、大系統・小系統、5代最小共通祖先クロス・血量・全きょうだいクロス・近交係数・配合構造と最大62祖先の世代別血統表 |
+| 34 | [`bloodline_distance_bias`](#bloodline_distance_bias) | 父産駒・母父産駒・同母馬・ニックスの距離適性と出走馬別5代血統・系統要約を分析する | レース前実績 | `race_code`*, `distance_tolerance`, `horse_age`, `ground`, `first_stored_run_only` | 対象馬除外の父・母・母父別距離成績（縮小推定・系統名付き）および出走馬別の5代クロス・系統・父×母父大系統ニックス要約 |
+| 35 | [`bloodline_form_profile`](#bloodline_form_profile) | 指定馬番の5代血統・系統・重複なし近走（PCI付）・距離馬場/条件替わり別適性を取得する | レース前実績 | `horse_number`*, `race_code`*, `recent_runs` | 5代クロス・系統・配合構造、近走明細（PCI付）、対象馬自身・父産駒・母父産駒の距離帯×馬場別成績と父産駒の条件替わり実績 |
 | 36 | [`course_advantage_analyzer`](#course_advantage_analyzer) | 指定コース（またはrace_codeのコース）の枠・脚質・4角位置・良/道悪別傾向を分析する | レース指定可 | `racecourse_code`, `distance`, `race_code`, `track_code`, `lookback_days` | 対象コース情報、サンプルレース/出走数、枠ゾーン別・枠番別・脚質別・4角位置別・良/道悪別の出走/勝利/3着内/率、boundary |
-| 37 | [`course_distance_insight`](#course_distance_insight) | 指定コース・距離（またはrace_codeの条件）の時計分布・ペース傾向・コースレコードを集計する | レース指定可 | `racecourse_code`, `distance`, `track_code`, `race_code`, `lookback_days` | 対象コース情報、前後半3F・上がり平均、ペース区分比率、馬場状態別勝ち時計（平均・中央値・P25）、コースレコード、boundary |
+| 37 | [`course_distance_insight`](#course_distance_insight) | 競馬場・距離・走路別のペース区分・平均RPCI・馬場別タイム基準・公式レコードを取得する | レース指定可 | `racecourse_code`, `distance`, `track_code`, `race_code`, `lookback_days` | 対象コースの平均RPCI・ラップ特性、ハイ/ミドル/スロー別発生率と勝ち馬脚質、馬場状態別勝ちタイム基準、コースレコード |
 | 38 | [`course_frame_style_stats`](#course_frame_style_stats) | 同コース条件の枠・脚質成績を過去日と今日に分けて確認する | レース前実績 | `race_code`* | historical_stats/today_stats/today_same_surface_stats: 枠/脚質別出走・勝利・3着内・勝率/複勝率・速報/確定件数、参照期間・各レース数・今日の根拠コード |
 | 39 | [`race_training_evaluation`](#race_training_evaluation) | 出走各馬の時計本追い切りと軽め調整を分離し、終い1Fと加速ラップ込みで自己内評価する | 調教21日 | `race_code`* | items: 馬別ランク・本追い切り/軽め本数・最良4F/終い1F・ラップ加速区分・最終追切日/間隔・拠点・比較可能件数・欠測理由 |
 | 40 | [`training_condition_summary`](#training_condition_summary) | 出走馬全体の調教比較スコアを要約する | 調教21日 | `race_code`*, `limit` | 平均/最高/最低・スコア帯分布・全馬順位（ranked_entries）・上位/下位候補（limit件）・抽出規則・スコアの意味 |
@@ -496,13 +496,13 @@
 
 ### 7. `race_evidence_collector`
 
-**目的**: レース後の着順・時計・ラップ・公式払戻と状態をまとめて取得する。
+**目的**: 完了レースのラップ（RPCI・終盤減速幅付き）、馬別結果（個体PCI付き）、公式払戻を取得する。
 
 **日付基準**: 結果参照。指定したレース・検索条件の現在収録の結果を読む。対象レース前の履歴に限定する境界はない。予想対象を指定すると、そのレース自身の結果を取得するため、予想と買い目の固定後に使う。
 
 **注意事項**: 指定レースの結果を直接読む。complete/officialを選択。ラップは完了結果が確認できる場合に返す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/evidence.py:361](../src/jvdata_bridge_mcp/tools/race/evidence.py#L361)
+**実装**: [src/jvdata_bridge_mcp/tools/race/evidence.py:382](../src/jvdata_bridge_mcp/tools/race/evidence.py#L382)
 
 **入力**
 
@@ -511,7 +511,7 @@
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 | `result_scope` | string | 省略可 / `"complete"` | complete: 完全な成績と全頭揃った速報。official: 成績段階だけ。速報は改訂可能 |
 
-**出力の概要**: レース条件/天候馬場、laps（前半/後半3F・ペースバランス付き）、items（着順・騎手・馬体重・時計・差・上がり・通過順・脚質・人気・状態）、payouts
+**出力の概要**: 前後3F/4F・区間ラップ・RPCI・ラップ構造・終盤減速幅、馬別着順・時計・上がり・個体PCI・通過順位、公式払戻一覧
 
 **出力のトップレベル**
 
@@ -580,6 +580,7 @@
 | `time_difference` | TimeDifferenceFact | はい | 勝ち馬とのタイム差 |
 | `margin_name` | string / null | いいえ | 着差表記 |
 | `last_3f` | number / null | いいえ | 上がり3ハロン。秒 |
+| `pci` | number / null | いいえ | 個体PCI（平地完走馬のみ） |
 | `corner_positions` | CornerPositionsFact | はい | 各コーナー通過順位 |
 | `running_style` | string / null | いいえ | 正規化脚質 |
 | `final_win_odds` | number / null | いいえ | 確定単勝オッズ |
@@ -595,6 +596,9 @@
 | `back_4f` | number / null | いいえ | 後半4ハロン。秒 |
 | `pace_diff_3f_seconds` | number / null | いいえ | 前3F-後3F（同距離600m窓が比較可能な場合のみ。負=前傾ハイペース、正=スロー） |
 | `pace_regime` | string / null | いいえ | high/even/slow（前後600m比較可能な平地のみ） |
+| `rpci` | number / null | いいえ | レース全体のRPCI（52超=瞬発力戦、48未満=持続消耗戦） |
+| `lap_regime` | string / null | いいえ | RPCIに基づくラップ構造（sustained_pace / balanced_pace / closing_sprint） |
+| `final_furlong_deceleration_seconds` | number / null | いいえ | ラスト1F減速幅（L1-L2秒。負値=終盤加速ラップ、正値=減速ラップ） |
 | `lap_times` | number[] | いいえ | 区間ごとのラップ。秒 |
 | `lap_segment_lengths_meters` | integer[] / null | いいえ |  |
 | `front_three_segment_meters` | integer / null | いいえ |  |
@@ -707,13 +711,13 @@
 
 ### 9. `race_recent_form_facts`
 
-**目的**: 全出走馬の近走と条件一致履歴を取得する。
+**目的**: 出走馬の直近成績および条件一致履歴（個体PCI・レースRPCI・ラップ構造付き）を取得する。
 
 **日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
 **注意事項**: recent_runsは既定5。condition_runsは既定0で、指定すると直近の外にある同材質/距離/コース履歴も探す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/recent_form.py:237](../src/jvdata_bridge_mcp/tools/race/recent_form.py#L237)
+**実装**: [src/jvdata_bridge_mcp/tools/race/recent_form.py:253](../src/jvdata_bridge_mcp/tools/race/recent_form.py#L253)
 
 **入力**
 
@@ -723,7 +727,7 @@
 | `recent_runs` | integer | 省略可 / `5` | 集計対象にする直近走数 |
 | `condition_runs` | integer | 省略可 / `0` | 全経歴の材質・距離・同場同走路一致から各条件の直近N件。0は取得しない |
 
-**出力の概要**: runs/condition_runs: 場・着順・馬体重増減・時計/着差・前後半3F・上がり・通過順・クラス・出典・Fact ID・履歴被覆
+**出力の概要**: 直近走と全収録期間からの条件一致走（着順、着差、上がり、PCI、RPCI、ラップ構造、終盤減速幅、コーナー順位、クラス事実）
 
 **出力のトップレベル**
 
@@ -788,6 +792,9 @@
 | `winner_to_second_margin_seconds` | number / null | いいえ |  |
 | `front_3f` | number / null | いいえ | 過去レースの前半3F。秒 |
 | `back_3f` | number / null | いいえ | 過去レースの上がり3F。秒 |
+| `rpci` | number / null | いいえ | 過去レース全体のRPCI（52超=瞬発力戦、48未満=持続消耗戦） |
+| `lap_regime` | string / null | いいえ | RPCIに基づくラップ構造（sustained_pace / balanced_pace / closing_sprint） |
+| `final_furlong_deceleration_seconds` | number / null | いいえ | ラスト1F減速幅（L1-L2秒。負値=終盤加速ラップ、正値=減速ラップ） |
 | `race_laps` | number / null[] / null | いいえ |  |
 | `track_code` | string / null | いいえ |  |
 | `lap_segment_lengths_meters` | integer[] / null | いいえ |  |
@@ -798,6 +805,7 @@
 | `elapsed_seconds` | number / null | いいえ | 走破タイム。秒 |
 | `time_difference_seconds` | number / null | いいえ | 勝馬とのタイム差。秒 |
 | `last_three_furlongs_seconds` | number / null | いいえ | 上がり3ハロン。秒 |
+| `pci` | number / null | いいえ | 当該馬の個体PCI（50超=後半加速瞬発型、50未満=前半負荷持続型） |
 | `corner_1_position` | integer / null | いいえ | 1コーナー通過順位 |
 | `corner_2_position` | integer / null | いいえ | 2コーナー通過順位 |
 | `corner_3_position` | integer / null | いいえ | 3コーナー通過順位 |
@@ -915,13 +923,13 @@
 
 ### 11. `race_condition_change_facts`
 
-**目的**: 前走からの条件変化と全経歴を確認する。
+**目的**: 出走馬の前走からの条件替わり・枠順変化・シリーズ出走順・条件変化タグを取得する。
 
 **日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
 **注意事項**: recent_runsは説明に返す近走数。全経歴の集計は別に行う。間隔は最後に収録されたJRA出走からの日数。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/condition_changes.py:827](../src/jvdata_bridge_mcp/tools/race/condition_changes.py#L827)
+**実装**: [src/jvdata_bridge_mcp/tools/race/condition_changes.py:934](../src/jvdata_bridge_mcp/tools/race/condition_changes.py#L934)
 
 **入力**
 
@@ -930,7 +938,7 @@
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 | `recent_runs` | integer | 省略可 / `4` | 比較用に取得する近走数 |
 
-**出力の概要**: items: 今回条件・前走・距離/材質/場/クラス/騎手/斤量差・間隔・全経歴集計
+**出力の概要**: 距離・走路・クラス・枠番・斤量・騎手・間隔の変化、60日以上間隔基準のシリーズ出走順、条件変化タグ、JRA通算条件別出走数
 
 **出力のトップレベル**
 
@@ -1032,8 +1040,11 @@
 | `racecourse` | ConditionValueChange | はい | 競馬場変更 |
 | `race_class` | RaceClassChange | はい | クラス変更 |
 | `track_condition` | ConditionValueChange | はい | 馬場状態変更 |
+| `frame` | ConditionValueChange | いいえ | 枠番変更（負=内枠替わり、正=外枠替わり） |
 | `interval_days` | integer / null | いいえ | 前走からの間隔。日 |
 | `interval_category` | string / null | いいえ | 間隔区分 |
+| `starts_in_current_campaign` | integer / null | いいえ | 60日以上の収録JRA間隔を区切りとした今シリーズ出走順（1=間隔明け初戦、2=叩き2走目） |
+| `condition_shock_tags` | string[] | いいえ | 前走比の条件変化・ローテ記述タグ（距離短縮/延長、芝ダ替わり、内外枠替わり、叩きN走目等） |
 | `jockey_changed` | boolean / null | いいえ | 騎手が変わったか |
 | `assigned_weight_change` | number / null | いいえ | 負担重量の変更。kg |
 | `assigned_weight_comparable` | boolean / null | いいえ |  |
@@ -1062,6 +1073,7 @@
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
+| `frame_number` | integer / null | いいえ | 今回の枠番 |
 | `jockey_name` | string / null | いいえ | 今回の騎手 |
 | `trainer_name` | string / null | いいえ | 今回の調教師 |
 | `assigned_weight` | number / null | いいえ | 今回の負担重量。kg |
@@ -1090,6 +1102,7 @@
 | `distance` | integer / null | いいえ | 前走距離。m |
 | `track_condition` | string / null | いいえ | 前走馬場状態 |
 | `field_size` | integer / null | いいえ | 前走の分析対象頭数 |
+| `frame_number` | integer / null | いいえ | 前走枠番 |
 | `finish_position` | FinishPositionFact | はい | 前走着順 |
 | `popularity` | integer / null | いいえ | 前走単勝人気 |
 | `win_odds` | number / null | いいえ | 前走単勝オッズ |
@@ -1407,13 +1420,13 @@
 
 ### 14. `get_horse_details`
 
-**目的**: 競走馬のプロフィールと累計情報を確認する。
+**目的**: 競走馬の基本プロフィール、父系・母父系統、5代クロス構成を取得する。
 
 **日付基準**: 現在収録。現在DBに収録された基本情報・原票の値。対象レース以前への履歴再集計や時刻による足切りはしない。現在の実世界や当日速報まで同期済みであることは保証しない。
 
 **注意事項**: 入力スキーマ上は両方省略可だが、実行時にhorse_nameかketto_toroku_bangoの少なくとも一方が必要。
 
-**実装**: [src/jvdata_bridge_mcp/tools/horse/details.py:106](../src/jvdata_bridge_mcp/tools/horse/details.py#L106)
+**実装**: [src/jvdata_bridge_mcp/tools/horse/details.py:129](../src/jvdata_bridge_mcp/tools/horse/details.py#L129)
 
 **入力**
 
@@ -1422,7 +1435,7 @@
 | `horse_name` | string | 省略可 / `""` | 競走馬名による検索条件 |
 | `ketto_toroku_bango` | string | 省略可 / `""` | 競走馬の血統登録番号 |
 
-**出力の概要**: horses: 登録状態・父/母/母父名・所属・調教師・所有/生産・賞金・脚質累計等
+**出力の概要**: 馬名・生年月日・毛色・父母母父・大系統/小系統・5代クロス・所属・賞金・脚質集計
 
 **出力のトップレベル**
 
@@ -1448,8 +1461,14 @@
 | `coat_color_code` | string / null | いいえ | 毛色コード |
 | `coat_color_name` | string / null | いいえ | 毛色 |
 | `sire_name` | string / null | いいえ | 父馬名 |
+| `sire_sub_system` | string / null | いいえ | 父の小系統 |
+| `sire_major_system` | string / null | いいえ | 父の大系統 |
 | `dam_name` | string / null | いいえ | 母馬名 |
 | `dam_sire_name` | string / null | いいえ | 母父名 |
+| `dam_sire_sub_system` | string / null | いいえ | 母父の小系統 |
+| `dam_sire_major_system` | string / null | いいえ | 母父の大系統 |
+| `inbreeding_5gen` | string[] | いいえ | 5代以内の最小共通祖先クロス |
+| `mating_structure` | string / null | いいえ | 配合構造（緊張と緩和） |
 | `birth_date` | string / null | いいえ | 生年月日 |
 | `registered_date` | string / null | いいえ | 登録日 |
 | `deregistered_date` | string / null | いいえ | 抹消日 |
@@ -2229,13 +2248,13 @@
 
 ### 26. `race_pace_course_profile`
 
-**目的**: 同コース・同距離の序盤/終盤時計を集計する。
+**目的**: 対象コースの過去ペース統計（前半/後半3F・4F、平均RPCI、終盤減速幅）を取得する。
 
 **日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
 **注意事項**: lookback_days=0は日数制限なし。history_start_dateは下限。既定では確認済みコース変更境界を適用し、条件一致の別集団も返す。馬場を省略しても当日の値を勝手に入れない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/pace/course_profile.py:168](../src/jvdata_bridge_mcp/tools/pace/course_profile.py#L168)
+**実装**: [src/jvdata_bridge_mcp/tools/pace/course_profile.py:216](../src/jvdata_bridge_mcp/tools/pace/course_profile.py#L216)
 
 **入力**
 
@@ -2251,7 +2270,7 @@
 | `include_matched_reference` | boolean | 省略可 / `true` |  |
 | `use_current_configuration` | boolean | 省略可 / `true` |  |
 
-**出力の概要**: profiles/matched_profiles、件数・平均/ばらつき・有効N・根拠期間・条件/コース世代情報
+**出力の概要**: 全体および公式年齢条件・グレード一致集団の平均前後3F/4F、平均RPCI、コースラップ特性、平均ラスト1F減速幅、区間窓比較
 
 **出力のトップレベル**
 
@@ -2287,6 +2306,9 @@
 | `average_first_four_furlongs` | number / null | いいえ | 平均前半4ハロン。秒 |
 | `average_last_three_furlongs` | number / null | いいえ | 平均上がり3ハロン。秒 |
 | `average_last_four_furlongs` | number / null | いいえ | 平均上がり4ハロン。秒 |
+| `average_rpci` | number / null | いいえ | 平均RPCI（52超=瞬発力戦傾向、48未満=持続消耗戦傾向） |
+| `course_lap_character` | string / null | いいえ | 平均RPCIに基づくコースラップ特性（sustained_pace / balanced_pace / closing_sprint） |
+| `average_final_furlong_deceleration_seconds` | number / null | いいえ | 平均ラスト1F減速幅（L1-L2秒。負値=加速、正値=減速） |
 | `average_starters` | number / null | いいえ | 平均出走頭数 |
 | `reference_scope` | string | いいえ |  |
 | `lap_windows` | object<string, object> | いいえ |  |
@@ -2750,13 +2772,13 @@
 
 ### 32. `bloodline_scoreboard`
 
-**目的**: 出走各馬の父・母・母父、3代内クロス、父・母父のコース適性を一覧する。
+**目的**: 対象レース出走馬の父系・母父系統、5代クロス、ニックス、同場・道悪適性を一覧する。
 
 **日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
 **注意事項**: 3代血統は馬マスターの現在収録系譜を使い、父・母父の同場/同走路/距離帯（±200m）成績と道悪実績は対象レース前の完了実績からベイズ縮小付きで集計する（自身除外）。
 
-**実装**: [src/jvdata_bridge_mcp/tools/bloodline/scoreboard.py:192](../src/jvdata_bridge_mcp/tools/bloodline/scoreboard.py#L192)
+**実装**: [src/jvdata_bridge_mcp/tools/bloodline/scoreboard.py:248](../src/jvdata_bridge_mcp/tools/bloodline/scoreboard.py#L248)
 
 **入力**
 
@@ -2765,13 +2787,14 @@
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 | `limit` | integer | 省略可 / `100` | 返却する最大件数 |
 
-**出力の概要**: scoreboard: 馬番・馬名・父/母/母父/父父・3代内クロス・父および母父の同条件出走/勝利/3着内/縮小率・父の道悪複勝率
+**出力の概要**: 大系統・小系統、5代最小共通祖先クロス・配合構造、対象馬除外の父・母父・父×母父大系統ニックス・同場・道悪の階層縮小統計
 
 **出力のトップレベル**
 
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
 | `race_code` | string | いいえ | レースコード |
+| `venue_code` | string / null | いいえ | 対象競馬場コード |
 | `surface` | string / null | いいえ | 対象走路材質 |
 | `distance_range` | integer[] | いいえ | 集計対象の距離範囲（±200m） |
 | `reference_win_rate` | number / null | いいえ | 同条件JRA基準勝率 |
@@ -2793,10 +2816,18 @@
 | `horse_name` | string / null | いいえ | 馬名 |
 | `sire_name` | string / null | いいえ | 父馬名 |
 | `sire_breeding_id` | string / null | いいえ | 父の繁殖登録番号 |
+| `sire_sub_system` | string / null | いいえ | 父の小系統 |
+| `sire_major_system` | string / null | いいえ | 父の大系統 |
 | `dam_name` | string / null | いいえ | 母馬名 |
 | `dam_sire_name` | string / null | いいえ | 母父名（BMS） |
 | `dam_sire_breeding_id` | string / null | いいえ | 母父の繁殖登録番号 |
+| `bms_sub_system` | string / null | いいえ | 母父の小系統 |
+| `bms_major_system` | string / null | いいえ | 母父の大系統 |
 | `inbreeding_3gen` | string[] | いいえ | 3代以内インブリード |
+| `inbreeding_5gen` | string[] | いいえ | 5代以内の最小共通祖先クロス |
+| `full_sibling_crosses` | string[] | いいえ | 全きょうだいクロス |
+| `inbreeding_coefficient_5gen` | number | いいえ | 5代近交係数 |
+| `mating_structure` | string | いいえ | 配合構造（緊張と緩和） |
 | `sire_course_starts` | integer | いいえ | 父産駒の同走路±200m出走数（対象馬除外） |
 | `sire_course_wins` | integer | いいえ | 父産駒の同走路±200m勝利数 |
 | `sire_course_top3` | integer | いいえ | 父産駒の同走路±200m 3着以内数 |
@@ -2805,16 +2836,25 @@
 | `sire_shrunk_win_rate` | number / null | いいえ | 父産駒の縮小推定勝率（0〜1） |
 | `sire_raw_top3_rate` | number / null | いいえ | 父産駒の複勝率（0〜1） |
 | `sire_shrunk_top3_rate` | number / null | いいえ | 父産駒の縮小推定複勝率（0〜1） |
+| `sire_venue_starts` | integer | いいえ | 父産駒の同競馬場・同走路材質出走数（対象馬除外） |
+| `sire_venue_top3` | integer | いいえ | 父産駒の同競馬場・同走路材質3着以内数 |
+| `sire_venue_shrunk_top3_rate` | number / null | いいえ | 父産駒の同競馬場・同走路材質縮小複勝率（0〜1） |
 | `bms_course_starts` | integer | いいえ | 母父産駒の同走路±200m出走数（対象馬除外） |
 | `bms_course_wins` | integer | いいえ | 母父産駒の同走路±200m勝利数 |
 | `bms_course_top3` | integer | いいえ | 母父産駒の同走路±200m 3着以内数 |
 | `bms_sample_horses` | integer | いいえ | 母父産駒の集計対象頭数 |
 | `bms_raw_top3_rate` | number / null | いいえ | 母父産駒の複勝率（0〜1） |
 | `bms_shrunk_top3_rate` | number / null | いいえ | 母父産駒の縮小推定複勝率（0〜1） |
+| `nick_starts` | integer | いいえ | 父×母父大系統ニックスの同走路±200m出走数（対象馬除外） |
+| `nick_top3` | integer | いいえ | 父×母父大系統ニックスの同走路±200m 3着以内数 |
+| `nick_raw_top3_rate` | number / null | いいえ | 父×母父大系統ニックスの複勝率（0〜1） |
+| `nick_shrunk_top3_rate` | number / null | いいえ | 父縮小率を事前分布に15走階層縮小したニックス複勝率（0〜1） |
+| `nick_lift` | number / null | いいえ | ニックス相乗差分（nick_shrunk_top3_rate - sire_shrunk_top3_rate） |
 | `sire_wet_starts` | integer | いいえ | 父産駒の同走路・道悪（稍重〜不良）出走数 |
 | `sire_wet_top3` | integer | いいえ | 父産駒の同走路・道悪3着以内数 |
 | `sire_wet_top3_rate` | number / null | いいえ | 父産駒の同走路・道悪複勝率（0〜1） |
-| `pedigree_aptitude_score` | number / null | いいえ | 父65%+母父35%の縮小推定複勝率に基づく血統適性指標（記述統計） |
+| `sire_wet_shrunk_top3_rate` | number / null | いいえ | 父産駒の同走路・道悪縮小複勝率（0〜1） |
+| `pedigree_aptitude_score` | number / null | いいえ | 父距離40%+ニックス15%+父同場10%+母父距離35%の階層縮小推定複勝率に基づく記述適性指標 |
 
 </details>
 
@@ -2822,13 +2862,13 @@
 
 ### 33. `bloodline_fetch_pedigree`
 
-**目的**: 対象馬の血統表を取得する。
+**目的**: 指定馬番の最大5代血統表、父系・母父系統、5代クロス血量と配合構造を取得する。
 
 **日付基準**: 現在収録。現在DBに収録された基本情報・原票の値。対象レース以前への履歴再集計や時刻による足切りはしない。現在の実世界や当日速報まで同期済みであることは保証しない。
 
 **注意事項**: race_codeとhorse_numberで馬を特定し、馬マスターの3代血統（14祖先）と3代内インブリードを返す。出走結果の集計ではない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/bloodline/pedigree.py:71](../src/jvdata_bridge_mcp/tools/bloodline/pedigree.py#L71)
+**実装**: [src/jvdata_bridge_mcp/tools/bloodline/pedigree.py:106](../src/jvdata_bridge_mcp/tools/bloodline/pedigree.py#L106)
 
 **入力**
 
@@ -2836,8 +2876,9 @@
 |---|---|---|---|
 | `horse_number` | integer / string | 必須 | 出走表上の馬番（1〜18、整数または文字列） |
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
+| `max_generation` | integer | 省略可 / `5` | 展開する最大血統世代（3〜5、既定5） |
 
-**出力の概要**: 馬名・父/母/母父要約、inbreeding（3代内クロスと血量）、pedigrees（第1〜3世代14祖先のID・名称・父母側・関係コード）
+**出力の概要**: 父母・母父、大系統・小系統、5代最小共通祖先クロス・血量・全きょうだいクロス・近交係数・配合構造と最大62祖先の世代別血統表
 
 **出力のトップレベル**
 
@@ -2848,13 +2889,32 @@
 | `horse_id` | string / null | いいえ | 競走馬ID |
 | `horse_name` | string / null | いいえ | 馬名 |
 | `sire_name` | string / null | いいえ | 父馬名 |
+| `sire_sub_system` | string / null | いいえ | 父の小系統（JRA-VAN系統分類） |
+| `sire_major_system` | string / null | いいえ | 父の大系統 |
 | `dam_name` | string / null | いいえ | 母馬名 |
 | `dam_sire_name` | string / null | いいえ | 母父名（ブルードメアサイアー） |
+| `dam_sire_sub_system` | string / null | いいえ | 母父の小系統 |
+| `dam_sire_major_system` | string / null | いいえ | 母父の大系統 |
 | `inbreeding_3gen` | string[] | いいえ | 3代以内のインブリード構成 |
-| `pedigrees` | PedigreeItem[] | はい | 世代別血統表 |
+| `inbreeding_5gen` | string[] | いいえ | 5代以内の最小共通祖先クロス構成 |
+| `cross_details_5gen` | PedigreeCrossItem[] | いいえ | 5代クロスの血量・世代詳細 |
+| `full_sibling_crosses` | string[] | いいえ | 全きょうだいクロス（該当する場合） |
+| `inbreeding_coefficient_5gen` | number | いいえ | 5代血統表に基づくWright近交係数 |
+| `mating_structure` | string | いいえ | 配合構造（outcross=5代アウトブリード緩和 / linebreeding / close_inbreeding / distant_linebreeding） |
+| `pedigrees` | PedigreeItem[] | はい | 世代別血統表（最大5代・62スロット） |
 
 <details>
-<summary>出力の入れ子定義（1型）</summary>
+<summary>出力の入れ子定義（2型）</summary>
+
+**`PedigreeCrossItem`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `ancestor_name` | string | はい | 共通祖先名 |
+| `ancestor_breeding_id` | string / null | いいえ | 共通祖先の繁殖登録番号 |
+| `formula` | string | はい | 世代構成（例: 3x4） |
+| `blood_share` | number | はい | 血量比率（0〜1。例: 3x4は0.1875=18.75%） |
+| `is_cross_side` | boolean | はい | 父系と母系を跨ぐクロスか |
 
 **`PedigreeItem`**
 
@@ -2864,10 +2924,10 @@
 | `horse_number` | integer / null | いいえ | 馬番 |
 | `horse_id` | string | はい | 競走馬ID |
 | `horse_name` | string / null | いいえ | 馬名 |
-| `pedigree_position` | integer / null | いいえ | 血統表上の位置 |
+| `pedigree_position` | integer / null | いいえ | 血統表上の位置（1〜62） |
 | `relation_code` | string / null | いいえ | 関係コード |
 | `relation_name` | string / null | いいえ | 関係名 |
-| `generation` | integer / null | いいえ | 世代 |
+| `generation` | integer / null | いいえ | 世代（1〜5） |
 | `parent_side` | string / null | いいえ | 父系・母系 |
 | `ancestor_breeding_id` | string / null | いいえ | 祖先繁殖登録番号 |
 | `ancestor_name` | string / null | いいえ | 祖先名 |
@@ -2878,13 +2938,13 @@
 
 ### 34. `bloodline_distance_bias`
 
-**目的**: 父産駒・同母馬の距離帯成績を確認する。
+**目的**: 父産駒・母父産駒・同母馬・ニックスの距離適性と出走馬別5代血統・系統要約を分析する。
 
 **日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
 **注意事項**: 馬マスターの父ID・母IDで産駒を特定し、対象馬自身を除外して対象レース前の完了実績を集計する。distance_toleranceは既定±200m。first_stored_run_onlyは保存履歴の最初を意味し、生涯初走を保証しない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/bloodline/distance_bias.py:131](../src/jvdata_bridge_mcp/tools/bloodline/distance_bias.py#L131)
+**実装**: [src/jvdata_bridge_mcp/tools/bloodline/distance_bias.py:188](../src/jvdata_bridge_mcp/tools/bloodline/distance_bias.py#L188)
 
 **入力**
 
@@ -2896,7 +2956,7 @@
 | `ground` | string | 省略可 / `""` | 馬場状態フィルター。空文字は全馬場 |
 | `first_stored_run_only` | boolean | 省略可 / `false` |  |
 
-**出力の概要**: biases: 父産駒・同母産駒の標本頭数・出走/勝利/3着内・生/縮小勝率と複勝率・根拠期間
+**出力の概要**: 対象馬除外の父・母・母父別距離成績（縮小推定・系統名付き）および出走馬別の5代クロス・系統・父×母父大系統ニックス要約
 
 **出力のトップレベル**
 
@@ -2904,9 +2964,10 @@
 |---|---|---|---|
 | `result_policy` | string | いいえ |  |
 | `biases` | BloodlineDistanceBiasItem[] | はい | 血統祖先の距離別成績 |
+| `runner_pedigrees` | RunnerPedigreeSummary[] | いいえ | 出走馬別の父系・母父系統、5代クロス構造、父×母父大系統ニックス要約 |
 
 <details>
-<summary>出力の入れ子定義（1型）</summary>
+<summary>出力の入れ子定義（2型）</summary>
 
 **`BloodlineDistanceBiasItem`**
 
@@ -2917,6 +2978,8 @@
 | `horse_name` | string / null | いいえ | 馬名 |
 | `ancestor_name` | string / null | いいえ | 祖先名 |
 | `ancestor_breeding_id` | string / null | いいえ |  |
+| `ancestor_sub_system` | string / null | いいえ | 祖先の小系統（種牡馬の場合） |
+| `ancestor_major_system` | string / null | いいえ | 祖先の大系統（種牡馬の場合） |
 | `family_scope` | string | いいえ |  |
 | `target_excluded` | boolean | いいえ |  |
 | `sample_horses` | integer | いいえ |  |
@@ -2943,19 +3006,42 @@
 | `top3_finishes` | integer | はい | 3着以内数 |
 | `average_finish_position` | number / null | いいえ | 平均着順 |
 
+**`RunnerPedigreeSummary`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `horse_number` | integer / null | いいえ | 馬番 |
+| `horse_id` | string | はい | 競走馬ID |
+| `horse_name` | string / null | いいえ | 馬名 |
+| `sire_name` | string / null | いいえ | 父馬名 |
+| `sire_sub_system` | string / null | いいえ | 父の小系統 |
+| `sire_major_system` | string / null | いいえ | 父の大系統 |
+| `dam_sire_name` | string / null | いいえ | 母父名（BMS） |
+| `bms_sub_system` | string / null | いいえ | 母父の小系統 |
+| `bms_major_system` | string / null | いいえ | 母父の大系統 |
+| `inbreeding_3gen` | string[] | いいえ | 3代以内インブリード |
+| `inbreeding_5gen` | string[] | いいえ | 5代以内の最小共通祖先クロス |
+| `full_sibling_crosses` | string[] | いいえ | 全きょうだいクロス |
+| `inbreeding_coefficient_5gen` | number | いいえ | 5代近交係数 |
+| `mating_structure` | string | いいえ | 配合構造（緊張と緩和） |
+| `nick_starts` | integer | いいえ | 父×母父大系統ニックスの同条件出走数（対象馬除外） |
+| `nick_top3` | integer | いいえ | 父×母父大系統ニックスの同条件3着以内数 |
+| `nick_shrunk_top3_rate` | number / null | いいえ | 階層縮小ニックス複勝率（0〜1） |
+| `nick_lift` | number / null | いいえ | 父基準とのニックス複勝率差分 |
+
 </details>
 
 <a id="bloodline_form_profile"></a>
 
 ### 35. `bloodline_form_profile`
 
-**目的**: 対象馬の3代血統・近走・自身の条件実績・父/母父の距離と馬場適性を併記する。
+**目的**: 指定馬番の5代血統・系統・重複なし近走（PCI付）・距離馬場/条件替わり別適性を取得する。
 
 **日付基準**: レース前実績。対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。
 
 **注意事項**: 血統は現在収録の3代系譜。近走・自身の同走路/距離帯実績・父/母父の同距離帯および道悪実績は対象レース前の完了実績から重複なく1レコードで返す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/bloodline/form_profile.py:266](../src/jvdata_bridge_mcp/tools/bloodline/form_profile.py#L266)
+**実装**: [src/jvdata_bridge_mcp/tools/bloodline/form_profile.py:405](../src/jvdata_bridge_mcp/tools/bloodline/form_profile.py#L405)
 
 **入力**
 
@@ -2965,7 +3051,7 @@
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 | `recent_runs` | integer | 省略可 / `5` | 返却する近走数。1〜20、既定5 |
 
-**出力の概要**: profile: 父/母/母父/3代内クロス、世代別祖先、直近最大5走、自身の同走路・距離帯実績、父/母父の同距離帯・道悪縮小成績
+**出力の概要**: 5代クロス・系統・配合構造、近走明細（PCI付）、対象馬自身・父産駒・母父産駒の距離帯×馬場別成績と父産駒の条件替わり実績
 
 **出力のトップレベル**
 
@@ -2977,16 +3063,25 @@
 | `horse_name` | string / null | いいえ | 馬名 |
 | `target_surface` | string / null | いいえ | 対象レースの走路材質 |
 | `sire_name` | string / null | いいえ | 父馬名 |
+| `sire_sub_system` | string / null | いいえ | 父の小系統 |
+| `sire_major_system` | string / null | いいえ | 父の大系統 |
 | `dam_name` | string / null | いいえ | 母馬名 |
 | `dam_sire_name` | string / null | いいえ | 母父名（BMS） |
+| `bms_sub_system` | string / null | いいえ | 母父の小系統 |
+| `bms_major_system` | string / null | いいえ | 母父の大系統 |
 | `inbreeding_3gen` | string[] | いいえ | 3代以内インブリード |
+| `inbreeding_5gen` | string[] | いいえ | 5代以内の最小共通祖先クロス |
+| `full_sibling_crosses` | string[] | いいえ | 全きょうだいクロス |
+| `inbreeding_coefficient_5gen` | number | いいえ | 5代近交係数 |
+| `mating_structure` | string | いいえ | 配合構造（緊張と緩和） |
 | `recent_runs` | HorseRecentFormRun[] | いいえ | 重複なし近走フォーム |
 | `horse_aptitude_summary` | AptitudeBucket[] | いいえ | 対象馬自身の走路・距離帯・馬場別成績 |
 | `sire_progeny_aptitude` | AptitudeBucket[] | いいえ | 父産駒の対象走路における距離帯・馬場別成績（対象馬除外） |
 | `bms_progeny_aptitude` | AptitudeBucket[] | いいえ | 母父産駒の対象走路における距離帯・馬場別成績（対象馬除外） |
+| `sire_transition_aptitude` | TransitionAptitudeBucket[] | いいえ | 父産駒の対象走路における条件替わり（芝ダ替わり・距離短縮/延長・同場）実績（対象馬除外） |
 
 <details>
-<summary>出力の入れ子定義（2型）</summary>
+<summary>出力の入れ子定義（3型）</summary>
 
 **`AptitudeBucket`**
 
@@ -3014,11 +3109,24 @@
 | `surface` | string / null | いいえ | 走路材質 |
 | `track_condition` | string / null | いいえ | 馬場状態 |
 | `finish_position` | integer / null | いいえ | 着順 |
+| `elapsed_seconds` | number / null | いいえ | 走破タイム。秒 |
 | `time_difference_seconds` | number / null | いいえ | 勝馬とのタイム差。秒 |
 | `last_three_furlongs_seconds` | number / null | いいえ | 上がり3ハロン。秒 |
+| `pci` | number / null | いいえ | 個体PCI（50超=後半加速瞬発型、50未満=持続消耗型） |
 | `running_style` | string | いいえ | 正規化脚質 |
 | `is_final_result` | boolean / null | いいえ |  |
 | `result_status_code` | string / null | いいえ |  |
+
+**`TransitionAptitudeBucket`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `transition_type` | string | はい | 条件区分（surface_switch_to_target / shortening_200m_plus / extension_200m_plus / target_venue） |
+| `starts` | integer | はい | 該当出走数（対象馬除外） |
+| `wins` | integer | はい | 勝利数 |
+| `top3_finishes` | integer | はい | 3着以内数 |
+| `win_rate` | number / null | いいえ | 勝率（0〜1） |
+| `top3_rate` | number / null | いいえ | 複勝率（0〜1） |
 
 </details>
 
@@ -3124,13 +3232,13 @@
 
 ### 37. `course_distance_insight`
 
-**目的**: 指定コース・距離（またはrace_codeの条件）の時計分布・ペース傾向・コースレコードを集計する。
+**目的**: 競馬場・距離・走路別のペース区分・平均RPCI・馬場別タイム基準・公式レコードを取得する。
 
 **日付基準**: レース指定可。race_code指定時は未発走の対象レースを確認し、対象レースと現在時刻から範囲を自動決定。省略時は各ツールによる（馬の履歴/実績・騎手・コース・調教師距離適性は現在までの完了実績、馬比較は馬マスターの現在収録値、調教師平地成績は原票集計）。実出走を集計する場合、現在日の実績は発走予定時刻が分析時刻より前のものだけを採用する。
 
 **注意事項**: race_codeのみ、またはracecourse_code+distance（+track_code）で指定。完了結果だけを使い、馬場状態別の勝ち時計中央値・四分位と前後半3F差によるペース区分、保存レコードを返す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/course/distance_insight.py:255](../src/jvdata_bridge_mcp/tools/course/distance_insight.py#L255)
+**実装**: [src/jvdata_bridge_mcp/tools/course/distance_insight.py:271](../src/jvdata_bridge_mcp/tools/course/distance_insight.py#L271)
 
 **入力**
 
@@ -3142,7 +3250,7 @@
 | `race_code` | string | 省略可 / `""` | 予想対象のレースコード。省略は現在までの収録済み成績 |
 | `lookback_days` | integer | 省略可 / `1825` | 遡及日数。0は全期間、既定1825（約5年） |
 
-**出力の概要**: 対象コース情報、前後半3F・上がり平均、ペース区分比率、馬場状態別勝ち時計（平均・中央値・P25）、コースレコード、boundary
+**出力の概要**: 対象コースの平均RPCI・ラップ特性、ハイ/ミドル/スロー別発生率と勝ち馬脚質、馬場状態別勝ちタイム基準、コースレコード
 
 **出力のトップレベル**
 
@@ -3175,6 +3283,8 @@
 | `evidence_end_date` | string / null | いいえ |  |
 | `average_first_three_furlongs` | number / null | いいえ | 平均前半3ハロン。秒 |
 | `average_last_three_furlongs` | number / null | いいえ | 平均上がり3ハロン。秒 |
+| `average_rpci` | number / null | いいえ | 平均RPCI（52超=瞬発力戦傾向、48未満=持続消耗戦傾向） |
+| `course_lap_character` | string / null | いいえ | 平均RPCIに基づくコースラップ特性（sustained_pace / balanced_pace / closing_sprint） |
 | `average_starters` | number / null | いいえ | 平均出走頭数 |
 
 **`CourseRecordEntry`**
@@ -3212,6 +3322,7 @@
 | `share` | number / null | いいえ | 構成比（0〜1） |
 | `avg_first_3f` | number / null | いいえ | 平均前半3F。秒 |
 | `avg_last_3f` | number / null | いいえ | 平均上がり3F。秒 |
+| `avg_rpci` | number / null | いいえ | 該当ペース区分での平均RPCI |
 | `avg_winner_last_3f` | number / null | いいえ | 勝ち馬平均上がり3F。秒 |
 | `winner_forward_rate` | number / null | いいえ | 勝ち馬が逃げ・先行だった割合（0〜1） |
 | `winner_closer_rate` | number / null | いいえ | 勝ち馬が差し・追込だった割合（0〜1） |

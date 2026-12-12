@@ -75,9 +75,7 @@ class BloodlineScoreboardItem(BaseModel):
     sire_wet_starts: int = Field(default=0, description="父産駒の同走路・道悪（稍重〜不良）出走数")
     sire_wet_top3: int = Field(default=0, description="父産駒の同走路・道悪3着以内数")
     sire_wet_top3_rate: float | None = Field(default=None, description="父産駒の同走路・道悪複勝率（0〜1）")
-    sire_wet_shrunk_top3_rate: float | None = Field(
-        default=None, description="父産駒の同走路・道悪縮小複勝率（0〜1）"
-    )
+    sire_wet_shrunk_top3_rate: float | None = Field(default=None, description="父産駒の同走路・道悪縮小複勝率（0〜1）")
     pedigree_aptitude_score: float | None = Field(
         default=None,
         description="父距離40%+ニックス15%+父同場10%+母父距離35%の階層縮小推定複勝率に基づく記述適性指標",
@@ -443,7 +441,11 @@ def build_bloodline_scoreboard_tool(database: JvDataDatabase) -> Callable[..., o
 
             eff_sire = s_shrunk_top3 if s_shrunk_top3 is not None else ref_top3
             eff_bms = b_shrunk_top3 if b_shrunk_top3 is not None else ref_top3
-            if (s_shrunk_top3 is not None or b_shrunk_top3 is not None) and eff_sire is not None and eff_bms is not None:
+            if (
+                (s_shrunk_top3 is not None or b_shrunk_top3 is not None)
+                and eff_sire is not None
+                and eff_bms is not None
+            ):
                 eff_nick = n_shrunk_top3 if n_shrunk_top3 is not None else eff_sire
                 eff_venue = s_venue_shrunk_top3 if s_venue_shrunk_top3 is not None else eff_sire
                 aptitude_score = round(

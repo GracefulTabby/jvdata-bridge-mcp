@@ -66,9 +66,7 @@ class BloodlineFetchPedigreeOutput(BaseModel):
     dam_sire_major_system: str | None = Field(default=None, description="母父の大系統")
     inbreeding_3gen: list[str] = Field(default_factory=list, description="3代以内のインブリード構成")
     inbreeding_5gen: list[str] = Field(default_factory=list, description="5代以内の最小共通祖先クロス構成")
-    cross_details_5gen: list[PedigreeCrossItem] = Field(
-        default_factory=list, description="5代クロスの血量・世代詳細"
-    )
+    cross_details_5gen: list[PedigreeCrossItem] = Field(default_factory=list, description="5代クロスの血量・世代詳細")
     full_sibling_crosses: list[str] = Field(default_factory=list, description="全きょうだいクロス（該当する場合）")
     inbreeding_coefficient_5gen: float = Field(default=0.0, description="5代血統表に基づくWright近交係数")
     mating_structure: str = Field(
@@ -150,7 +148,9 @@ def build_bloodline_fetch_pedigree_tool(database: JvDataDatabase) -> Callable[..
         summary = summary_map[key]
 
         visible_slots = [
-            slot for slot in expanded if isinstance(slot.get("generation"), int) and int(slot["generation"]) <= capped_gen
+            slot
+            for slot in expanded
+            if isinstance(slot.get("generation"), int) and int(slot["generation"]) <= capped_gen
         ]
         items = [
             PedigreeItem(
