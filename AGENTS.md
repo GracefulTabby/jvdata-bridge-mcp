@@ -29,6 +29,11 @@
 - Before committing, confirm the configured committer name and email are the intended identity for the repository. Do not hard-code a personal name or email in repository instructions.
 - After committing, verify the message contains one `Signed-off-by` trailer with the configured identity.
 
+## Branch protection and pull requests
+
+- Direct pushes to `main` are blocked by repository rules. Always create or switch to a working branch, push that branch to `origin`, and open a pull request targeting `main`.
+- Merge pull requests into `main` only via squash merge after all required CI status checks pass, ensuring the squash commit message contains a single `Signed-off-by` trailer matching the configured committer identity.
+
 # エージェント行動規範：宣言的ドキュメント＆コード管理ルール
 
 本リポジトリでは、AIエージェントおよび開発者が遵守すべき「過去の経緯や過渡期の残骸を残さない（常に現在の正しい状態のみを宣言的に保つ）」ためのルールを定義する。
