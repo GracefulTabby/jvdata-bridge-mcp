@@ -120,6 +120,65 @@ def lap_acceleration_profile(lap_400_200: float | None, lap_200_0: float | None)
     return delta, profile
 
 
+def sharp_breeze_sql(alias: str = "s") -> str:
+    """固定SQLで使う終い鋭伸本追い切り（坂路<=58s&1F<=12.3s加速 / コース<=57s&1F<=11.8s加速）条件を返す。"""
+
+    return (
+        f"(({alias}.training_type LIKE '%坂%' AND {alias}.four_furlongs_seconds <= 58.0"
+        f" AND {alias}.lap_200_0_seconds BETWEEN 5.0 AND 12.3)"
+        f" OR ({alias}.training_type NOT LIKE '%坂%' AND {alias}.four_furlongs_seconds <= 57.0"
+        f" AND {alias}.lap_200_0_seconds BETWEEN 5.0 AND 11.8))"
+        f" AND {alias}.lap_400_200_seconds BETWEEN 5.0 AND 25.0"
+        f" AND {alias}.lap_200_0_seconds <= {alias}.lap_400_200_seconds"
+    )
+
+
+def is_sharp_breeze_session(
+    training_type: object,
+    four_furlongs: float | None,
+    lap_400_200: float | None,
+    lap_200_0: float | None,
+) -> bool:
+    """単一セッションが本追い切りかつ終い鋭伸ラップ（坂路<=12.3s / コース<=11.8s・加速以上）かを判定する。"""
+
+    if classify_session_kind(training_type, four_furlongs) != "breeze":
+        return False
+    if lap_400_200 is None or lap_200_0 is None:
+        return False
+    if not (5.0 <= lap_400_200 <= 25.0 and 5.0 <= lap_200_0 <= 25.0):
+        return False
+    last_1f_limit = 12.3 if "坂" in str(training_type or "") else 11.8
+    return lap_200_0 <= last_1f_limit and lap_200_0 <= lap_400_200
+
+
+def classify_volume_tier(valid_count: int, breeze_count: int, sharp_breeze_count: int) -> str:
+    """直前21日の有効本数・本追い切り本数・終い鋭伸本数から調教負荷区分を返す。"""
+
+    if valid_count <= 0:
+        return "none"
+    if breeze_count <= 0:
+        return "light_only"
+    if breeze_count >= 4 and sharp_breeze_count >= 1:
+        return "high_volume_sharp"
+    if breeze_count >= 4:
+        return "high_volume_standard"
+    return "standard_breeze"
+
+
+def row_int(row: Mapping[str, object], key: str, default: int = 0) -> int:
+    """SQL行の数値を安全にintへ変換する。"""
+
+    value = row.get(key)
+    if isinstance(value, bool) or value is None:
+        return default
+    if isinstance(value, (int, float)):
+        return int(value)
+    try:
+        return int(str(value).strip())
+    except ValueError:
+        return default
+
+
 def is_sharp_closing_lap(row: Mapping[str, object]) -> bool:
     """終い1F 11.8秒以下または終い加速ラップを鋭さ加点対象と判定する。"""
 

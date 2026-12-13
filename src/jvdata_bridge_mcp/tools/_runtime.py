@@ -33,8 +33,12 @@ _FORECAST_SESSION: ContextVar[ForecastReadSession | None] = ContextVar("jv_forec
 
 @contextmanager
 def forecast_read_session() -> Iterator[ForecastReadSession]:
-    """一要求内だけで同じ読み取りを共有する。要求を跨ぐキャッシュは持たない。"""
+    """一要求内だけで同じ読み取りを共有する。ネスト時は外側のセッションを再利用する。"""
 
+    existing = _FORECAST_SESSION.get()
+    if existing is not None:
+        yield existing
+        return
     session = ForecastReadSession()
     token = _FORECAST_SESSION.set(session)
     try:

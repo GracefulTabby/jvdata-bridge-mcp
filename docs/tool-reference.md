@@ -59,7 +59,7 @@
 | 27 | [`prediction_model_status`](#prediction_model_status) | 予測モデル4ツールの必要データ・不足理由・適用域を確認する | モデル準備 | `race_code`* | 速度行の被覆と欠損馬一覧（馬番・馬名・馬ID）、モデル資産の出所・状態、4ツールの必要データ・適用域・不足理由 |
 | 28 | [`get_horse_feature_matrix`](#get_horse_feature_matrix) | 出走各馬のモデル特徴量を取得する | モデル前日 | `race_code`*, `allow_partial_speed` | features: 馬別の指標（速度欠損時はnull）・履歴被覆。採用済みJSONではability_features・model_provenanceも返す |
 | 29 | [`simulate_race_scenarios`](#simulate_race_scenarios) | ペース指標とコーナー位置のシナリオを計算する | モデル前日 | `race_code`* | scenarios、各馬の序盤/4角位置分布、先頭/前2頭固定分岐、未較正/適用域 |
-| 30 | [`predict_race_probabilities`](#predict_race_probabilities) | 出走各馬の勝率・着順周辺確率・組合せ確率を返す | モデル前日 | `race_code`*, `combinations` | 勝率・2着内・3着内、モデル由来の組合せ確率、正規化確認、較正・出走変更の出典 |
+| 30 | [`predict_race_probabilities`](#predict_race_probabilities) | 出走各馬の勝率・着順周辺確率・組合せ確率を返す | モデル前日 | `race_code`*, `combinations`, `allow_partial_speed` | 勝率・2着内・3着内、モデル由来の組合せ確率、正規化確認、較正・出走変更の出典 |
 | 31 | [`get_composite_analysis`](#get_composite_analysis) | 11指標を重み付けして総合比較する | モデル前日 | `race_code`*, `aptitude_weight`, `recent_form_weight`, `distance_aptitude_weight`, `course_aptitude_weight`, `closing_weight`, `time_quality_weight`, `historical_market_weight`, `jockey_form_weight`, `trainer_form_weight`, `horse_jockey_form_weight`, `speed_quality_weight`, `allow_partial_speed` | horses（速度収録馬の各指標・市場あり/市場なし総合点・過去市場寄与・履歴信頼度）とunscored_horse_numbers |
 | 32 | [`bloodline_scoreboard`](#bloodline_scoreboard) | 対象レース出走馬の父系・母父系統、5代クロス、ニックス、同場・道悪適性を一覧する | レース前実績 | `race_code`*, `limit` | 大系統・小系統、5代最小共通祖先クロス・配合構造、対象馬除外の父・母父・父×母父大系統ニックス・同場・道悪の階層縮小統計 |
 | 33 | [`bloodline_fetch_pedigree`](#bloodline_fetch_pedigree) | 指定馬番の最大5代血統表、父系・母父系統、5代クロス血量と配合構造を取得する | 現在収録 | `horse_number`*, `race_code`*, `max_generation` | 父母・母父、大系統・小系統、5代最小共通祖先クロス・血量・全きょうだいクロス・近交係数・配合構造と最大62祖先の世代別血統表 |
@@ -717,7 +717,7 @@
 
 **注意事項**: recent_runsは既定5。condition_runsは既定0で、指定すると直近の外にある同材質/距離/コース履歴も探す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/recent_form.py:253](../src/jvdata_bridge_mcp/tools/race/recent_form.py#L253)
+**実装**: [src/jvdata_bridge_mcp/tools/race/recent_form.py:272](../src/jvdata_bridge_mcp/tools/race/recent_form.py#L272)
 
 **入力**
 
@@ -805,6 +805,7 @@
 | `elapsed_seconds` | number / null | いいえ | 走破タイム。秒 |
 | `time_difference_seconds` | number / null | いいえ | 勝馬とのタイム差。秒 |
 | `last_three_furlongs_seconds` | number / null | いいえ | 上がり3ハロン。秒 |
+| `last_three_furlongs_rank` | integer / null | いいえ | 過去レース内の完走馬間上がり3ハロン順位（1=最速） |
 | `pci` | number / null | いいえ | 当該馬の個体PCI（50超=後半加速瞬発型、50未満=前半負荷持続型） |
 | `corner_1_position` | integer / null | いいえ | 1コーナー通過順位 |
 | `corner_2_position` | integer / null | いいえ | 2コーナー通過順位 |
@@ -929,7 +930,7 @@
 
 **注意事項**: recent_runsは説明に返す近走数。全経歴の集計は別に行う。間隔は最後に収録されたJRA出走からの日数。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/condition_changes.py:934](../src/jvdata_bridge_mcp/tools/race/condition_changes.py#L934)
+**実装**: [src/jvdata_bridge_mcp/tools/race/condition_changes.py:990](../src/jvdata_bridge_mcp/tools/race/condition_changes.py#L990)
 
 **入力**
 
@@ -1058,6 +1059,7 @@
 | `race_code` | string | はい |  |
 | `race_name` | string / null | いいえ |  |
 | `race_date` | string / null | いいえ |  |
+| `meeting_day` | integer / null | いいえ |  |
 | `start_time` | string / null | いいえ |  |
 | `racecourse_name` | string / null | いいえ |  |
 | `track` | string / null | いいえ |  |
@@ -1074,8 +1076,11 @@
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
 | `frame_number` | integer / null | いいえ | 今回の枠番 |
+| `horse_age` | integer / null | いいえ | 今回の馬齢 |
 | `jockey_name` | string / null | いいえ | 今回の騎手 |
+| `apprentice_code` | string / null | いいえ | 減量騎手コード（0=なし,1=☆1kg,2=△2kg,3=▲3kg,4=★4kg） |
 | `trainer_name` | string / null | いいえ | 今回の調教師 |
+| `affiliation_name` | string / null | いいえ | 所属区分名（関東/関西等） |
 | `assigned_weight` | number / null | いいえ | 今回の負担重量。kg |
 | `racecourse_name` | string / null | いいえ | 今回の競馬場 |
 | `track` | string / null | いいえ | 今回の芝・ダート・回り |
@@ -1734,7 +1739,7 @@
 
 **注意事項**: 同一発表の発走前観測。任意の凍結model_probabilitiesと倍率を研究用に比較。モデルを再実行せず、投資価値は断定しない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/odds/table.py:166](../src/jvdata_bridge_mcp/tools/odds/table.py#L166)
+**実装**: [src/jvdata_bridge_mcp/tools/odds/table.py:178](../src/jvdata_bridge_mcp/tools/odds/table.py#L178)
 
 **入力**
 
@@ -1768,6 +1773,9 @@
 | `returned_count` | integer | いいえ |  |
 | `truncated` | boolean | いいえ |  |
 | `overround` | number / null | いいえ | 単勝全頭取得時の市場インプライド確率合計（Σ 1/odds） |
+| `requested_synthetic_odds` | number / null | いいえ | combinations指定時の有効買い目合成オッズ（1 / Σ(1/odds)、複勝・ワイドは最低オッズ基準） |
+| `flat_stake_min_return_ratio` | number / null | いいえ | combinations指定時の均等購入最小払戻倍率（min(odds) / 有効買い目点数、1.0未満はトリガミ確定） |
+| `late_compression_torigami_risk` | boolean / null | いいえ | 均等購入最小払戻倍率が発走直前オッズ下落安全域（1.20倍）未満のトリガミ警戒フラグ |
 | `missing_combinations` | string[] | いいえ |  |
 | `items` | CombinationOdds[] | いいえ |  |
 | `scheduled_start_at` | string / null | いいえ |  |
@@ -2607,7 +2615,7 @@
 
 **注意事項**: 現在ロスターの同じ着順分布から勝率・2着内・3着内と4券種を返す。3頭以上のワイド的中確率の総和は3。combinationsは計200件以内。線形は未較正の標準PL、採用済みJSONは保存された較正値を使う。
 
-**実装**: [src/jvdata_bridge_mcp/tools/prediction/probabilities.py:191](../src/jvdata_bridge_mcp/tools/prediction/probabilities.py#L191)
+**実装**: [src/jvdata_bridge_mcp/tools/prediction/probabilities.py:198](../src/jvdata_bridge_mcp/tools/prediction/probabilities.py#L198)
 
 **入力**
 
@@ -2615,6 +2623,7 @@
 |---|---|---|---|
 | `race_code` | string | 必須 | 対象レースを識別する16桁のレースコード |
 | `combinations` | object<string, string[]> / null | 省略可 / `null` | 必要時だけ指定。quinella/wide/trio/trifectaの組合せ計200件以内。省略は券種ごと上位20件 |
+| `allow_partial_speed` | boolean | 省略可 / `false` | 一部馬に速度指標が未収録でも、未収録馬をunscored_horse_numbersへ分離して収録済み出走馬の相対確率を返すか |
 
 **出力の概要**: 勝率・2着内・3着内、モデル由来の組合せ確率、正規化確認、較正・出走変更の出典
 
@@ -2623,6 +2632,7 @@
 | 項目 | 型 | 必須キー | 説明 |
 |---|---|---|---|
 | `probabilities` | RaceProbabilityItem[] | はい | 出走馬ごとの予測確率 |
+| `unscored_horse_numbers` | integer[] | いいえ | 速度指標未収録により確率正規化の対象外とした馬番 |
 | `model_version` | string / null | いいえ |  |
 | `calibration_status` | string | いいえ |  |
 | `combination_status` | string | いいえ |  |
@@ -3413,7 +3423,7 @@
 
 **注意事項**: 直近21日の調教をbreeze（時計本追い切り）とlight_conditioning（軽め調整）に分離し、週末や直前の軽め調整で本追い切り評価を減点しない。追い方/併せや好調確率は自動補完しない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/training/evaluation.py:284](../src/jvdata_bridge_mcp/tools/training/evaluation.py#L284)
+**実装**: [src/jvdata_bridge_mcp/tools/training/evaluation.py:342](../src/jvdata_bridge_mcp/tools/training/evaluation.py#L342)
 
 **入力**
 
@@ -3445,7 +3455,10 @@
 | `rank` | string / null | いいえ | 追い切り基準の自己内相対4F評価。A〜D、比較不能時はnull |
 | `comparable_session_count` | integer | いいえ |  |
 | `breeze_count` | integer | いいえ | 直前21日の本追い切り本数（坂路<=58s / コース<=57s） |
+| `sharp_breeze_count` | integer | いいえ | 直前21日の終い鋭伸（加速または同ラップかつ坂路<=12.3s/コース<=11.8s）本追い切り本数 |
+| `volume_tier` | string | いいえ | 調教負荷区分（high_volume_sharp/high_volume_standard/standard_breeze/light_only/none） |
 | `best_4f_seconds` | number / null | いいえ | 直前21日の最良4F時計（秒） |
+| `best_breeze_4f_seconds` | number / null | いいえ | 直前21日の本追い切り最良4F時計（秒）。本追い切り0本時はnull |
 | `best_last_1f_seconds` | number / null | いいえ | 基準追い切りの終い1F（秒） |
 | `lap_profile` | string / null | いいえ | 終い2F→1Fの脚色（accelerating/even/decelerating） |
 | `missing_reason` | string / null | いいえ |  |
@@ -3466,7 +3479,7 @@
 
 **注意事項**: 軽め調整を除いた本追い切り基準のcondition/trend平均でcombined_scoreを算出し、ranked_entriesに全馬順位、high_performers/low_performersにlimit件ずつの抽出結果を返す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/training/condition_summary.py:307](../src/jvdata_bridge_mcp/tools/training/condition_summary.py#L307)
+**実装**: [src/jvdata_bridge_mcp/tools/training/condition_summary.py:367](../src/jvdata_bridge_mcp/tools/training/condition_summary.py#L367)
 
 **入力**
 

@@ -44,14 +44,18 @@ _POST_RACE_RELATIONS: frozenset[str] = frozenset(
         "race_results",
         "horse_runs",
         "payouts",
+        "win5_payouts",
         "latest_odds",
+        "latest_win_place_odds",
         "odds_history",
+        "odds_history_occurrences",
+        "win_place_odds_observations",
         "vote_counts",
         "course_records",
         "record_holders",
     }
 )
-_EXPENSIVE_RELATIONS: frozenset[str] = frozenset({"latest_odds", "odds_history"})
+_EXPENSIVE_RELATIONS: frozenset[str] = frozenset({"latest_odds", "odds_history", "odds_history_occurrences"})
 _FORBIDDEN_FUNCTIONS: frozenset[str] = frozenset(
     {
         "dblink",
@@ -81,10 +85,16 @@ _ALLOWED_ANONYMOUS_FUNCTIONS: frozenset[str] = frozenset(
     {
         "age",
         "btrim",
+        "covar_pop",
+        "covar_samp",
         "every",
         "jsonb_agg",
         "make_date",
+        "mode",
         "octet_length",
+        "regr_intercept",
+        "regr_r2",
+        "regr_slope",
         "trunc",
     }
 )
@@ -104,9 +114,11 @@ _ALLOWED_FUNCTION_CLASSES: frozenset[str] = frozenset(
         "Round",
         "Sign",
         "Sqrt",
+        "WidthBucket",
         # Aggregates.
         "ArrayAgg",
         "Avg",
+        "Corr",
         "Count",
         "GroupConcat",  # PostgreSQL STRING_AGG
         "JSONArrayAgg",  # PostgreSQL JSON_AGG
@@ -114,6 +126,8 @@ _ALLOWED_FUNCTION_CLASSES: frozenset[str] = frozenset(
         "LogicalOr",  # PostgreSQL BOOL_OR
         "Max",
         "Min",
+        "PercentileCont",
+        "PercentileDisc",
         "Stddev",
         "StddevPop",
         "StddevSamp",

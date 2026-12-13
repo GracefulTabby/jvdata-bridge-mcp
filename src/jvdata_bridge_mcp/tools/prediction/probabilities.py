@@ -19,7 +19,10 @@ from jvdata_bridge_mcp.tools.prediction._indicator_sql import (
     SPEED_QUALITY_WEIGHT,
     indicator_feature_ctes,
 )
-from jvdata_bridge_mcp.tools.prediction._speed_read_model import ensure_speed_quality_available
+from jvdata_bridge_mcp.tools.prediction._speed_read_model import (
+    ensure_speed_quality_available,
+    get_speed_quality_status,
+)
 from jvdata_bridge_mcp.tools.prediction.features import (
     PREDICTION_STATEMENT_TIMEOUT_SECONDS,
 )
@@ -93,6 +96,10 @@ class PredictRaceProbabilitiesOutput(BaseModel):
     """出走馬ごとの確率計算結果。"""
 
     probabilities: list[RaceProbabilityItem] = Field(description="出走馬ごとの予測確率")
+    unscored_horse_numbers: list[int] = Field(
+        default_factory=list,
+        description="速度指標未収録により確率正規化の対象外とした馬番",
+    )
     model_version: str | None = None
     calibration_status: str = "linear_softmax_not_empirically_calibrated"
     combination_status: str = "research_reference; strict_order_distribution_not_a_profit_claim"
@@ -196,6 +203,15 @@ def build_predict_race_probabilities_tool(database: JvDataDatabase) -> Callable[
                 description="必要時だけ指定。quinella/wide/trio/trifectaの組合せ計200件以内。省略は券種ごと上位20件"
             ),
         ] = None,
+        allow_partial_speed: Annotated[
+            bool,
+            Field(
+                description=(
+                    "一部馬に速度指標が未収録でも、未収録馬をunscored_horse_numbersへ分離して"
+                    "収録済み出走馬の相対確率を返すか"
+                )
+            ),
+        ] = False,
     ) -> PredictRaceProbabilitiesOutput:
         """対象レースの出走馬ごとの予測確率を取得する。
 
@@ -226,7 +242,12 @@ def build_predict_race_probabilities_tool(database: JvDataDatabase) -> Callable[
         from jvdata_bridge_mcp.ml.live import current_roster
 
         cards, boundary, observations = await current_roster(database, race_code)
-        await ensure_speed_quality_available(database, race_code)
+        if allow_partial_speed:
+            status = await get_speed_quality_status(database, race_code)
+            if status.status in {"race_unavailable", "no_declared_entries"} or status.available_entries < 2:
+                await ensure_speed_quality_available(database, race_code)
+        else:
+            await ensure_speed_quality_available(database, race_code)
         rows = await fetch_rows(
             database,
             _SQL,
@@ -242,6 +263,20 @@ def build_predict_race_probabilities_tool(database: JvDataDatabase) -> Callable[
         rows = [r for r in rows if int(r["horse_number"]) in active_numbers]
         if not rows:
             raise ValueError("no active runners after confirmed withdrawal notices")
+        unscored_horse_numbers: list[int] = []
+        if allow_partial_speed:
+            scored_rows = []
+            for row in rows:
+                if row.get("speed_quality_score") is None or row.get("win_probability") is None:
+                    horse_num = row.get("horse_number")
+                    if isinstance(horse_num, (int, float)):
+                        unscored_horse_numbers.append(int(horse_num))
+                else:
+                    scored_rows.append(row)
+            unscored_horse_numbers.sort()
+            rows = scored_rows
+            if len(rows) < 2:
+                raise ValueError("at least 2 active runners with speed quality are required")
         for field in ("win_probability", "market_free_probability"):
             total = sum(float(r[field]) for r in rows)
             for row in rows:
@@ -266,17 +301,30 @@ def build_predict_race_probabilities_tool(database: JvDataDatabase) -> Callable[
                 marginal["top2_probability"],
                 marginal["top3_probability"],
             )
+        provenance: dict[str, object] = {
+            "boundary": boundary.model_dump(),
+            "current_entry_observations": observations.model_dump(),
+        }
+        limitations = distribution["assumptions"] + [
+            "Bundled linear win and combination probabilities require independent empirical calibration."
+        ]
+        if unscored_horse_numbers:
+            provenance["unscored_horse_numbers"] = unscored_horse_numbers
+            limitations.append(
+                "Probabilities are normalized across active runners with recorded speed quality only; "
+                "inspect unscored_horse_numbers."
+            )
         return PredictRaceProbabilitiesOutput(
             probabilities=rows,
+            unscored_horse_numbers=unscored_horse_numbers,
             model_version=INDICATOR_MODEL_VERSION,
             combination_probabilities=ticket_rows(distribution, combinations),
             distribution_checks={
                 "joint_probability_sum": distribution["joint_probability_sum"],
                 "ticket_probability_sums": distribution["ticket_probability_sums"],
             },
-            provenance={"boundary": boundary.model_dump(), "current_entry_observations": observations.model_dump()},
-            limitations=distribution["assumptions"]
-            + ["Bundled linear win and combination probabilities require independent empirical calibration."],
+            provenance=provenance,
+            limitations=limitations,
         )
 
     return predict_race_probabilities

@@ -131,7 +131,7 @@ def test_server_exposes_the_canonical_public_surface() -> None:
     } & set(names)
     assert {"course_frame_style_stats", "prediction_model_status"} <= set(names)
     probabilities = next(tool for tool in tools if tool.name == "predict_race_probabilities")
-    assert set(probabilities.inputSchema["properties"]) == {"race_code", "combinations"}
+    assert set(probabilities.inputSchema["properties"]) == {"race_code", "combinations", "allow_partial_speed"}
     assert probabilities.inputSchema["required"] == ["race_code"]
 
 
