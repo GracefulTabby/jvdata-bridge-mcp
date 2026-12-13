@@ -158,7 +158,7 @@
 
 **注意事項**: 対象の現在収録の基本項目を馬番順に返す。結果・対象オッズ・馬体重を含めない。未発走の検査はしない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/entries.py:66](../src/jvdata_bridge_mcp/tools/race/entries.py#L66)
+**実装**: [src/jvdata_bridge_mcp/tools/race/entries.py:80](../src/jvdata_bridge_mcp/tools/race/entries.py#L80)
 
 **入力**
 
@@ -192,6 +192,9 @@
 | `frame_number` | integer / null | いいえ |  |
 | `sex_name` | string / null | いいえ |  |
 | `horse_age` | integer / null | いいえ |  |
+| `birth_date` | string / null | いいえ | 生年月日（ISO日付） |
+| `breeder_name` | string / null | いいえ | 生産者名 |
+| `auction_price_yen` | integer / null | いいえ | 対象レース日以前のセリ最高取引価格（円） |
 | `affiliation_name` | string / null | いいえ |  |
 | `jockey_id` | string / null | いいえ |  |
 | `jockey_name` | string / null | いいえ |  |
@@ -930,7 +933,7 @@
 
 **注意事項**: recent_runsは説明に返す近走数。全経歴の集計は別に行う。間隔は最後に収録されたJRA出走からの日数。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/condition_changes.py:990](../src/jvdata_bridge_mcp/tools/race/condition_changes.py#L990)
+**実装**: [src/jvdata_bridge_mcp/tools/race/condition_changes.py:1028](../src/jvdata_bridge_mcp/tools/race/condition_changes.py#L1028)
 
 **入力**
 
@@ -3423,7 +3426,7 @@
 
 **注意事項**: 直近21日の調教をbreeze（時計本追い切り）とlight_conditioning（軽め調整）に分離し、週末や直前の軽め調整で本追い切り評価を減点しない。追い方/併せや好調確率は自動補完しない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/training/evaluation.py:342](../src/jvdata_bridge_mcp/tools/training/evaluation.py#L342)
+**実装**: [src/jvdata_bridge_mcp/tools/training/evaluation.py:355](../src/jvdata_bridge_mcp/tools/training/evaluation.py#L355)
 
 **入力**
 
@@ -3457,6 +3460,7 @@
 | `breeze_count` | integer | いいえ | 直前21日の本追い切り本数（坂路<=58s / コース<=57s） |
 | `sharp_breeze_count` | integer | いいえ | 直前21日の終い鋭伸（加速または同ラップかつ坂路<=12.3s/コース<=11.8s）本追い切り本数 |
 | `volume_tier` | string | いいえ | 調教負荷区分（high_volume_sharp/high_volume_standard/standard_breeze/light_only/none） |
+| `has_facility_combo` | boolean | いいえ | 直前21日に坂路とコース双方で本追い切りを消化した併用調整か |
 | `best_4f_seconds` | number / null | いいえ | 直前21日の最良4F時計（秒） |
 | `best_breeze_4f_seconds` | number / null | いいえ | 直前21日の本追い切り最良4F時計（秒）。本追い切り0本時はnull |
 | `best_last_1f_seconds` | number / null | いいえ | 基準追い切りの終い1F（秒） |
@@ -3479,7 +3483,7 @@
 
 **注意事項**: 軽め調整を除いた本追い切り基準のcondition/trend平均でcombined_scoreを算出し、ranked_entriesに全馬順位、high_performers/low_performersにlimit件ずつの抽出結果を返す。
 
-**実装**: [src/jvdata_bridge_mcp/tools/training/condition_summary.py:367](../src/jvdata_bridge_mcp/tools/training/condition_summary.py#L367)
+**実装**: [src/jvdata_bridge_mcp/tools/training/condition_summary.py:369](../src/jvdata_bridge_mcp/tools/training/condition_summary.py#L369)
 
 **入力**
 
@@ -3588,7 +3592,7 @@
 
 **注意事項**: 坂路とウッド/芝/ダートコースで異なる時計閾値を使い、本追い切り本数・高速追切本数・終い1F鋭さから記述的強度スコアを算出する。好走確率や仕上がりの保証ではない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/training/intensity.py:185](../src/jvdata_bridge_mcp/tools/training/intensity.py#L185)
+**実装**: [src/jvdata_bridge_mcp/tools/training/intensity.py:186](../src/jvdata_bridge_mcp/tools/training/intensity.py#L186)
 
 **入力**
 

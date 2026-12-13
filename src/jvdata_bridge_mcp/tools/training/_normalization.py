@@ -88,10 +88,23 @@ def is_plausible_four_furlongs_seconds(value: float | None) -> bool:
     return value is not None and FOUR_FURLONGS_MIN_SECONDS <= value <= FOUR_FURLONGS_MAX_SECONDS
 
 
+def is_slope_training_type(training_type: object) -> bool:
+    """調教種別が坂路（slope / 坂路）かを判定する。"""
+
+    text = str(training_type or "").strip()
+    return "slope" in text.lower() or "坂" in text
+
+
+def slope_training_sql(column: str = "s.training_type") -> str:
+    """固定SQLで使う坂路種別（slope / 坂路）の判定式を返す。"""
+
+    return f"(LOWER(COALESCE({column}, '')) = 'slope' OR {column} LIKE '%坂%')"
+
+
 def breeze_threshold_seconds(training_type: object) -> float:
     """調教種別に応じた本追い切り(4F時計)の閾値秒を返す。"""
 
-    return 58.0 if "坂" in str(training_type or "") else 57.0
+    return 58.0 if is_slope_training_type(training_type) else 57.0
 
 
 def classify_session_kind(training_type: object, four_furlongs: float | None) -> str:
@@ -123,10 +136,11 @@ def lap_acceleration_profile(lap_400_200: float | None, lap_200_0: float | None)
 def sharp_breeze_sql(alias: str = "s") -> str:
     """固定SQLで使う終い鋭伸本追い切り（坂路<=58s&1F<=12.3s加速 / コース<=57s&1F<=11.8s加速）条件を返す。"""
 
+    slope_expr = slope_training_sql(f"{alias}.training_type")
     return (
-        f"(({alias}.training_type LIKE '%坂%' AND {alias}.four_furlongs_seconds <= 58.0"
+        f"(({slope_expr} AND {alias}.four_furlongs_seconds <= 58.0"
         f" AND {alias}.lap_200_0_seconds BETWEEN 5.0 AND 12.3)"
-        f" OR ({alias}.training_type NOT LIKE '%坂%' AND {alias}.four_furlongs_seconds <= 57.0"
+        f" OR (NOT {slope_expr} AND {alias}.four_furlongs_seconds <= 57.0"
         f" AND {alias}.lap_200_0_seconds BETWEEN 5.0 AND 11.8))"
         f" AND {alias}.lap_400_200_seconds BETWEEN 5.0 AND 25.0"
         f" AND {alias}.lap_200_0_seconds <= {alias}.lap_400_200_seconds"
@@ -147,7 +161,7 @@ def is_sharp_breeze_session(
         return False
     if not (5.0 <= lap_400_200 <= 25.0 and 5.0 <= lap_200_0 <= 25.0):
         return False
-    last_1f_limit = 12.3 if "坂" in str(training_type or "") else 11.8
+    last_1f_limit = 12.3 if is_slope_training_type(training_type) else 11.8
     return lap_200_0 <= last_1f_limit and lap_200_0 <= lap_400_200
 
 

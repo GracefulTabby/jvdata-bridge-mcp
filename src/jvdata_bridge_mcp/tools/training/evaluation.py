@@ -19,6 +19,7 @@ from jvdata_bridge_mcp.tools.training._normalization import (
     parse_horse_number_int,
     row_int,
     sharp_breeze_sql,
+    slope_training_sql,
     valid_four_furlongs_sql,
     valid_training_quality_sql,
 )
@@ -28,6 +29,7 @@ RaceCode = Annotated[str, Field(description="対象レースを識別する16桁
 EVALUATION_SEMANTICS = "relative_to_self_breeze_training_rank"
 _VALID_FOUR_FURLONGS = valid_four_furlongs_sql("s.four_furlongs_seconds")
 _VALID_QUALITY = valid_training_quality_sql("s")
+_IS_SLOPE = slope_training_sql("s.training_type")
 _SHARP_BREEZE = sharp_breeze_sql("s")
 
 
@@ -50,6 +52,10 @@ class RaceTrainingEvaluationItem(BaseModel):
     volume_tier: str = Field(
         default="none",
         description="調教負荷区分（high_volume_sharp/high_volume_standard/standard_breeze/light_only/none）",
+    )
+    has_facility_combo: bool = Field(
+        default=False,
+        description="直前21日に坂路とコース双方で本追い切りを消化した併用調整か",
     )
     best_4f_seconds: float | None = Field(default=None, description="直前21日の最良4F時計（秒）")
     best_breeze_4f_seconds: float | None = Field(
@@ -105,8 +111,9 @@ WITH target AS MATERIALIZED (
         s.lap_400_200_seconds,
         s.lap_200_0_seconds,
         s.source_sequence,
+        ({_IS_SLOPE}) AS is_slope,
         CASE
-            WHEN s.training_type LIKE '%坂%' THEN s.four_furlongs_seconds <= 58.0
+            WHEN {_IS_SLOPE} THEN s.four_furlongs_seconds <= 58.0
             ELSE s.four_furlongs_seconds <= 57.0
         END AS is_breeze,
         ({_SHARP_BREEZE}) AS is_sharp_breeze,
@@ -142,6 +149,10 @@ WITH target AS MATERIALIZED (
         horse_id,
         COUNT(*) FILTER (WHERE is_breeze) AS breeze_count,
         COUNT(*) FILTER (WHERE is_sharp_breeze) AS sharp_breeze_count,
+        (
+            COALESCE(BOOL_OR(is_breeze AND is_slope), FALSE)
+            AND COALESCE(BOOL_OR(is_breeze AND NOT is_slope), FALSE)
+        ) AS has_facility_combo,
         MIN(four_furlongs_seconds) AS best_4f_seconds,
         MIN(four_furlongs_seconds) FILTER (WHERE is_breeze) AS best_breeze_4f_seconds
     FROM session_rows
@@ -214,6 +225,7 @@ SELECT
     COALESCE(stats.valid_four_furlongs_count, 0) AS valid_four_furlongs_count,
     COALESCE(bs.breeze_count, 0) AS breeze_count,
     COALESCE(bs.sharp_breeze_count, 0) AS sharp_breeze_count,
+    COALESCE(bs.has_facility_combo, FALSE) AS has_facility_combo,
     bs.best_4f_seconds,
     bs.best_breeze_4f_seconds,
     COALESCE(lb.latest_breeze_non_decel, FALSE) AS latest_breeze_non_decel,
@@ -321,6 +333,7 @@ def _item_from_row(row: Mapping[str, object]) -> RaceTrainingEvaluationItem:
         breeze_count=breeze_count,
         sharp_breeze_count=sharp_breeze_count,
         volume_tier=classify_volume_tier(valid_count, breeze_count, sharp_breeze_count),
+        has_facility_combo=bool(row.get("has_facility_combo")),
         best_4f_seconds=(
             round(float(row["best_4f_seconds"]), 1) if isinstance(row.get("best_4f_seconds"), (int, float)) else None
         ),
