@@ -87,8 +87,13 @@ class RaceCurrentConditions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     frame_number: int | None = Field(default=None, description="今回の枠番")
+    horse_age: int | None = Field(default=None, description="今回の馬齢")
     jockey_name: str | None = Field(default=None, description="今回の騎手")
+    apprentice_code: str | None = Field(
+        default=None, description="減量騎手コード（0=なし,1=☆1kg,2=△2kg,3=▲3kg,4=★4kg）"
+    )
     trainer_name: str | None = Field(default=None, description="今回の調教師")
+    affiliation_name: str | None = Field(default=None, description="所属区分名（関東/関西等）")
     assigned_weight: float | None = Field(default=None, description="今回の負担重量。kg")
     racecourse_name: str | None = Field(default=None, description="今回の競馬場")
     track: str | None = Field(default=None, description="今回の芝・ダート・回り")
@@ -209,6 +214,7 @@ class RaceContext(BaseModel):
     race_code: str
     race_name: str | None = None
     race_date: str | None = None
+    meeting_day: int | None = None
     start_time: str | None = None
     racecourse_name: str | None = None
     track: str | None = None
@@ -448,6 +454,8 @@ WITH race_context AS MATERIALIZED (
     SELECT
         r.race_id,
         r.race_date,
+        r.venue_code,
+        r.meeting_day,
         r.race_name, r.grade_code, r.grade_name,
         CAST(r.scheduled_start_at AS time) AS scheduled_start_time,
         r.venue_name,
@@ -469,8 +477,12 @@ WITH race_context AS MATERIALIZED (
         c.horse_id,
         c.horse_name,
         c.jockey_name,
+        c.apprentice_code,
         c.trainer_name,
-        c.assigned_weight_kg, c.horse_age
+        c.affiliation_name,
+        c.assigned_weight_kg, c.horse_age,
+        MIN(c.horse_age) OVER () AS field_min_age,
+        MAX(c.horse_age) OVER () AS field_max_age
     FROM jv_mart.race_cards AS c
     WHERE c.race_id = :race_code
       AND c.horse_number IS NOT NULL
@@ -601,6 +613,8 @@ WITH race_context AS MATERIALIZED (
 SELECT
     t.race_id AS race_code,
     rc.race_date,
+    rc.venue_code AS current_venue_code,
+    rc.meeting_day AS current_meeting_day,
     rc.race_name,
     rc.scheduled_start_time,
     rc.venue_name AS current_racecourse_name,
@@ -608,6 +622,8 @@ SELECT
     rc.distance_meters AS current_distance,
     current_horse_class.class_name AS current_class_name, current_horse_class.class_fact AS current_class_fact,
     t.horse_age,
+    t.field_min_age,
+    t.field_max_age,
     NULL::text AS current_track_condition,
     rc.registered_horses AS declared_entry_count,
     NULL::int AS starter_count,
@@ -616,7 +632,9 @@ SELECT
     t.horse_id,
     t.horse_name,
     t.jockey_name AS current_jockey_name,
+    t.apprentice_code AS current_apprentice_code,
     t.trainer_name AS current_trainer_name,
+    t.affiliation_name AS current_affiliation_name,
     t.assigned_weight_kg AS current_assigned_weight,
     history.previous_race_code,
     history.previous_race_date,
@@ -818,11 +836,11 @@ def _build_condition_changes(row: dict[str, object], previous: RaceLastStart | N
     )
     if comparable is not True:
         class_change.update(change="incomparable" if comparable is False else "unknown", rank_delta=None)
+    current_date = _as_date(row.get("race_date"))
     interval_days = None
-    if previous and previous.race_date and row.get("race_date"):
+    if previous and previous.race_date and current_date:
         previous_date = _as_date(previous.race_date)
-        current_date = _as_date(row["race_date"])
-        if previous_date and current_date:
+        if previous_date:
             interval_days = (current_date - previous_date).days
     current_weight = float(row["current_assigned_weight"]) if row.get("current_assigned_weight") is not None else None
     previous_weight = previous.assigned_weight if previous else None
@@ -860,14 +878,29 @@ def _build_condition_changes(row: dict[str, object], previous: RaceLastStart | N
     if comparable is True:
         if delta is not None and delta <= -200:
             shock_tags.append("distance_shortening_200m_plus")
+            if delta <= -400:
+                shock_tags.append("distance_shortening_400m_plus")
         elif delta is not None and delta >= 200:
             shock_tags.append("distance_extension_200m_plus")
+            if delta >= 400:
+                shock_tags.append("distance_extension_400m_plus")
         if current_parts["material"] == "ダート" and previous_parts["material"] == "芝":
             shock_tags.append("surface_switch_turf_to_dirt")
         elif current_parts["material"] == "芝" and previous_parts["material"] == "ダート":
             shock_tags.append("surface_switch_dirt_to_turf")
         if weight_change is not None and weight_change <= -2.0:
             shock_tags.append("weight_drop_2kg_plus")
+        prev_finish = getattr(previous, "finish_position", None) if previous is not None else None
+        prev_tdiff = getattr(previous, "time_difference", None) if previous is not None else None
+        if (
+            prev_finish is not None
+            and prev_finish.value is not None
+            and prev_finish.value >= 4
+            and prev_tdiff is not None
+            and prev_tdiff.seconds is not None
+            and 0.0 <= prev_tdiff.seconds <= 0.2
+        ):
+            shock_tags.append("prior_close_defeat_within_0.2s")
     if current_frame is not None and previous_frame is not None:
         if previous_frame >= 5 and current_frame <= 2:
             shock_tags.append("outer_to_inner_frame_shift")
@@ -893,6 +926,29 @@ def _build_condition_changes(row: dict[str, object], previous: RaceLastStart | N
             shock_tags.append("first_stored_jra_surface")
         elif career_facts.get("same_surface_distance_starts") == 0:
             shock_tags.append("first_stored_jra_surface_distance")
+    horse_age_raw = row.get("horse_age")
+    field_min_age_raw = row.get("field_min_age")
+    field_max_age_raw = row.get("field_max_age")
+    if (
+        current_date is not None
+        and 6 <= current_date.month <= 12
+        and isinstance(horse_age_raw, (int, float))
+        and int(horse_age_raw) == 3
+        and isinstance(field_min_age_raw, (int, float))
+        and int(field_min_age_raw) == 3
+        and isinstance(field_max_age_raw, (int, float))
+        and int(field_max_age_raw) >= 4
+    ):
+        shock_tags.append("mixed_age_3yo_vs_older")
+    apprentice_code = str(row.get("current_apprentice_code") or "").strip()
+    if apprentice_code in {"1", "2", "3", "4"} and jockey_changed is False:
+        shock_tags.append("retained_apprentice_allowance")
+    affiliation = clean_whitespace(row.get("current_affiliation_name"))
+    venue_code = str(row.get("current_venue_code") or "").strip()
+    if affiliation == "関東" and venue_code in {"08", "09"}:
+        shock_tags.append("east_to_west_expedition")
+    elif affiliation == "関西" and venue_code in {"05", "06"}:
+        shock_tags.append("west_to_east_expedition")
 
     return RaceConditionChanges(
         distance=ConditionValueChange(
@@ -951,6 +1007,9 @@ def build_race_condition_change_facts_tool(database: JvDataDatabase) -> Callable
                     race_code=str(row.get("race_code") or race_code),
                     race_name=row.get("race_name"),
                     race_date=row.get("race_date"),
+                    meeting_day=(
+                        int(row["current_meeting_day"]) if row.get("current_meeting_day") is not None else None
+                    ),
                     start_time=row.get("scheduled_start_time"),
                     racecourse_name=_course_name(row.get("current_racecourse_name")),
                     track=row.get("current_track"),
@@ -988,8 +1047,15 @@ def build_race_condition_change_facts_tool(database: JvDataDatabase) -> Callable
                         frame_number=(
                             int(row["current_frame_number"]) if row.get("current_frame_number") is not None else None
                         ),
+                        horse_age=(int(row["horse_age"]) if row.get("horse_age") is not None else None),
                         jockey_name=clean_person_name(row.get("current_jockey_name")),
+                        apprentice_code=(
+                            str(row["current_apprentice_code"]).strip() or None
+                            if row.get("current_apprentice_code") is not None
+                            else None
+                        ),
                         trainer_name=clean_person_name(row.get("current_trainer_name")),
+                        affiliation_name=clean_whitespace(row.get("current_affiliation_name")),
                         assigned_weight=(
                             float(row["current_assigned_weight"])
                             if row.get("current_assigned_weight") is not None

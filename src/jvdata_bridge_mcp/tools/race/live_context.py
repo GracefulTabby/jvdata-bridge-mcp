@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from jvdata_bridge_mcp.database import JvDataDatabase
 from jvdata_bridge_mcp.tools._race_boundary import RaceBoundary, resolve_race_boundary
-from jvdata_bridge_mcp.tools._runtime import fetch_rows
+from jvdata_bridge_mcp.tools._runtime import fetch_rows, forecast_read_session
 from jvdata_bridge_mcp.tools._source_timing import source_timing
 from jvdata_bridge_mcp.tools._text import clean_person_name, clean_whitespace
 from jvdata_bridge_mcp.tools.pace.course_profile import CourseProfileOptions
@@ -229,66 +229,67 @@ def build_race_forecast_context_tool(database: JvDataDatabase) -> Callable[..., 
         発表時刻付きAV/JCの現在出走情報、観測の経過時間・被覆、モデルの事前計算状態も返す。
         既往証拠と現在の取消・除外は分け、通知がないことを購入可能の保証にしない。
         """
-        boundary = await resolve_race_boundary(database, race_code)
-        now = datetime.fromisoformat(boundary.analysis_at)
-        target_date = date.fromisoformat(boundary.race_date)
-        days = (target_date - now.date()).days
-        horizon = "today" if days == 0 else "tomorrow" if days == 1 else "future"
-        base, rows, changes, model_status = await asyncio.gather(
-            build_race_facts_context_tool(database)(
-                race_code,
-                sections=sections,
-                include_position_branches=include_position_branches,
-                training_history_limit=training_history_limit,
-                observations=observations,
-                condition_history_limit=condition_history_limit,
-                course_profile_options=course_profile_options,
-                detail_level=detail_level,
-            ),
-            fetch_rows(
-                database,
-                _JOCKEY_DAY_SQL,
-                {"race_code": race_code, "today": now.date().isoformat(), "analysis_at": boundary.analysis_at},
-                disable_jit=True,
-            ),
-            fetch_rows(
-                database,
-                ENTRY_CHANGES_SQL,
-                {
-                    "race_code": race_code,
-                    "analysis_local": now.replace(tzinfo=None).isoformat(),
-                    "scheduled_start_local": datetime.fromisoformat(boundary.scheduled_start_at)
-                    .replace(tzinfo=None)
-                    .isoformat()
-                    if boundary.scheduled_start_at
-                    else None,
-                },
-            ),
-            load_prediction_model_status(database, race_code, analysis_at=boundary.analysis_at),
-        )
-        weights, weather = [], []
-        if horizon == "today":
-            weights, weather = await asyncio.gather(
-                fetch_rows(
-                    database,
-                    _LIVE_WEIGHT_SQL,
-                    {
-                        "race_code": race_code,
-                        "wh_natural_key": wh_natural_key(race_code),
-                        "analysis_local": now.replace(tzinfo=None).isoformat(),
-                    },
+        with forecast_read_session():
+            boundary = await resolve_race_boundary(database, race_code)
+            now = datetime.fromisoformat(boundary.analysis_at)
+            target_date = date.fromisoformat(boundary.race_date)
+            days = (target_date - now.date()).days
+            horizon = "today" if days == 0 else "tomorrow" if days == 1 else "future"
+            base, rows, changes, model_status = await asyncio.gather(
+                build_race_facts_context_tool(database)(
+                    race_code,
+                    sections=sections,
+                    include_position_branches=include_position_branches,
+                    training_history_limit=training_history_limit,
+                    observations=observations,
+                    condition_history_limit=condition_history_limit,
+                    course_profile_options=course_profile_options,
+                    detail_level=detail_level,
                 ),
                 fetch_rows(
                     database,
-                    _LIVE_WEATHER_SQL,
+                    _JOCKEY_DAY_SQL,
+                    {"race_code": race_code, "today": now.date().isoformat(), "analysis_at": boundary.analysis_at},
+                    disable_jit=True,
+                ),
+                fetch_rows(
+                    database,
+                    ENTRY_CHANGES_SQL,
                     {
                         "race_code": race_code,
-                        "today": now.date().isoformat(),
                         "analysis_local": now.replace(tzinfo=None).isoformat(),
+                        "scheduled_start_local": datetime.fromisoformat(boundary.scheduled_start_at)
+                        .replace(tzinfo=None)
+                        .isoformat()
+                        if boundary.scheduled_start_at
+                        else None,
                     },
                 ),
+                load_prediction_model_status(database, race_code, analysis_at=boundary.analysis_at),
             )
-            weather = [reconstruct_weather(weather, analysis_at=boundary.analysis_at)] if weather else []
+            weights, weather = [], []
+            if horizon == "today":
+                weights, weather = await asyncio.gather(
+                    fetch_rows(
+                        database,
+                        _LIVE_WEIGHT_SQL,
+                        {
+                            "race_code": race_code,
+                            "wh_natural_key": wh_natural_key(race_code),
+                            "analysis_local": now.replace(tzinfo=None).isoformat(),
+                        },
+                    ),
+                    fetch_rows(
+                        database,
+                        _LIVE_WEATHER_SQL,
+                        {
+                            "race_code": race_code,
+                            "today": now.date().isoformat(),
+                            "analysis_local": now.replace(tzinfo=None).isoformat(),
+                        },
+                    ),
+                )
+                weather = [reconstruct_weather(weather, analysis_at=boundary.analysis_at)] if weather else []
         for weight in weights:
             weight["source_timing"] = source_timing(
                 boundary.analysis_at,

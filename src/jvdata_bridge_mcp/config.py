@@ -79,9 +79,9 @@ class JvDataSettings:
     user: str | None = None
     password: str | None = None
     sslmode: str = "disable"
-    pool_size: int = 5
-    max_overflow: int = 5
-    pool_timeout_seconds: int = 10
+    pool_size: int = 8
+    max_overflow: int = 8
+    pool_timeout_seconds: int = 30
     connect_timeout_seconds: int = 5
     command_timeout_seconds: int = 60
     max_rows: int = 200
@@ -107,9 +107,9 @@ class JvDataSettings:
             user=_first_value(source, f"{ENV_PREFIX}DB_USER"),
             password=_first_value(source, f"{ENV_PREFIX}DB_PASSWORD"),
             sslmode=_first_value(source, f"{ENV_PREFIX}SSLMODE") or "disable",
-            pool_size=_read_positive_int(source, f"{ENV_PREFIX}POOL_SIZE", 5),
-            max_overflow=_read_positive_int(source, f"{ENV_PREFIX}MAX_OVERFLOW", 5, allow_zero=True),
-            pool_timeout_seconds=_read_positive_int(source, f"{ENV_PREFIX}POOL_TIMEOUT_SECONDS", 10),
+            pool_size=_read_positive_int(source, f"{ENV_PREFIX}POOL_SIZE", 8),
+            max_overflow=_read_positive_int(source, f"{ENV_PREFIX}MAX_OVERFLOW", 8, allow_zero=True),
+            pool_timeout_seconds=_read_positive_int(source, f"{ENV_PREFIX}POOL_TIMEOUT_SECONDS", 30),
             connect_timeout_seconds=_read_positive_int(source, f"{ENV_PREFIX}CONNECT_TIMEOUT_SECONDS", 5),
             command_timeout_seconds=_read_positive_int(source, f"{ENV_PREFIX}COMMAND_TIMEOUT_SECONDS", 60),
             max_rows=_read_positive_int(source, f"{ENV_PREFIX}MAX_ROWS", 200),

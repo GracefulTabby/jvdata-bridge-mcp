@@ -92,6 +92,14 @@
       "path": "spec/horse-evaluation.md",
       "supporting_evidence_periods": [
         {
+          "start": "2021-01-05",
+          "end": "2026-12-13",
+          "sample_size": 281762,
+          "kind": "historical_empirical_audit",
+          "scope": "body_weight_age_sex_training_volume_sharpness_and_transition_rules",
+          "evidence_timing": "post_race_results"
+        },
+        {
           "start": "2022-01-01",
           "end": "2026-12-12",
           "sample_size": 37669,
@@ -127,6 +135,14 @@
       "path": "spec/race-structure.md",
       "supporting_evidence_periods": [
         {
+          "start": "2021-01-05",
+          "end": "2026-12-13",
+          "sample_size": 19807,
+          "kind": "historical_empirical_audit",
+          "scope": "rpci_ground_4c_position_and_prior_pace_retention_rules",
+          "evidence_timing": "post_race_results"
+        },
+        {
           "start": "2023-01-01",
           "end": "2026-12-12",
           "sample_size": 11818,
@@ -153,6 +169,14 @@
       "status": "published",
       "path": "spec/market-and-bets.md",
       "supporting_evidence_periods": [
+        {
+          "start": "2021-01-05",
+          "end": "2026-12-13",
+          "sample_size": 20547,
+          "kind": "historical_empirical_audit",
+          "scope": "favorite_regime_multi_axis_box_crossover_and_late_compression_rules",
+          "evidence_timing": "post_race_results"
+        },
         {
           "start": "2024-01-01",
           "end": "2026-12-12",
