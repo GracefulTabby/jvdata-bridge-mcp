@@ -16,7 +16,7 @@
 大規模な検証や詳細分析を行う場合の責務分担は次の通り（単一エージェントでも同じ順序・情報遮断で逐次実行する）。
 
 1. **Fact Collector**: `race_forecast_context` と不足セクションの専門ツールを市場遮断状態で一括収集する。
-2. **Knowledge Reader**: `knowledge_list` / `knowledge_read`（または `read_resource`）で公開6 Resource を確認し、URI・ハッシュ・根拠期間を記録する。
+2. **Knowledge Reader**: `knowledge_list` / `knowledge_read`（または `read_resource`）で公開10 Resource から共通手順・基本知識および対象レース条件に合致する専門知識 Resource を確認し、URI・ハッシュ・根拠期間を記録する。
 3. **Race Structure Analyst**: 市場を見ずに、コース世代・平均RPCI・枠・脚質分布・当日傾向から Base/Alternative シナリオと `Volatility` を構築する。
 4. **Horse & Bloodline Evaluator**: 市場を見ずに、各馬の純粋能力・PCI適性・5代血統/系統/ニックス/条件替わり適性・調教（本追い切り）・騎手厩舎・支持/反証/未知を評価する。
 5. **Counter Evidence Auditor**: 全主張について原Factとの整合・条件不一致・二重計上・未確認事項・最近の反証を点検し、独立評価を `archive/` に凍結する。

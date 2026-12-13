@@ -480,6 +480,7 @@ WITH race_context AS MATERIALIZED (
         c.apprentice_code,
         c.trainer_name,
         c.affiliation_name,
+        c.sex_code,
         c.assigned_weight_kg, c.horse_age,
         MIN(c.horse_age) OVER () AS field_min_age,
         MAX(c.horse_age) OVER () AS field_max_age
@@ -536,6 +537,7 @@ WITH race_context AS MATERIALIZED (
         c2.race_id,
         c2.horse_id,
         c2.frame_number,
+        c2.sex_code,
         c2.horse_age,
         c2.jockey_name,
         c2.trainer_name,
@@ -552,6 +554,7 @@ WITH race_context AS MATERIALIZED (
         CASE WHEN h.track_name LIKE '%芝%' THEN pr.turf_condition_name ELSE pr.dirt_condition_name END AS previous_track_condition,
         COALESCE(pr.starters, pr.registered_horses) AS previous_field_size,
         previous_card.frame_number AS previous_frame_number,
+        previous_card.sex_code AS previous_sex_code,
         previous_card.jockey_name AS previous_jockey_name,
         previous_card.trainer_name AS previous_trainer_name,
         previous_card.assigned_weight_kg AS previous_assigned_weight,
@@ -580,6 +583,9 @@ WITH race_context AS MATERIALIZED (
         MAX(h.previous_track_condition) FILTER (WHERE h.run_index = 1) AS previous_track_condition,
         MAX(h.previous_field_size) FILTER (WHERE h.run_index = 1) AS previous_field_size,
         MAX(h.previous_frame_number) FILTER (WHERE h.run_index = 1) AS previous_frame_number,
+        MAX(h.previous_sex_code) FILTER (WHERE h.run_index = 1) AS previous_sex_code,
+        MAX(h.previous_sex_code) FILTER (WHERE h.run_index = 2) AS prev2_sex_code,
+        MAX(h.previous_sex_code) FILTER (WHERE h.run_index = 3) AS prev3_sex_code,
         MAX(h.finish_position) FILTER (WHERE h.run_index = 1) AS previous_finish_position,
         MAX(h.final_win_odds) FILTER (WHERE h.run_index = 1) AS previous_win_odds,
         MAX(h.final_win_popularity) FILTER (WHERE h.run_index = 1) AS previous_popularity,
@@ -635,7 +641,11 @@ SELECT
     t.apprentice_code AS current_apprentice_code,
     t.trainer_name AS current_trainer_name,
     t.affiliation_name AS current_affiliation_name,
+    t.sex_code AS current_sex_code,
     t.assigned_weight_kg AS current_assigned_weight,
+    history.previous_sex_code,
+    history.prev2_sex_code,
+    history.prev3_sex_code,
     history.previous_race_code,
     history.previous_race_date,
     history.previous_is_final_result,history.previous_result_status_code,
@@ -792,6 +802,66 @@ def _make_last_start(row: dict[str, object]) -> RaceLastStart | None:
     )
 
 
+def _collect_profile_shock_tags(
+    row: dict[str, object],
+    previous: RaceLastStart | None,
+    current_date: date | None,
+    jockey_changed: bool | None,
+) -> list[str]:
+    """年齢・減量継続・東西遠征・去勢推移・牝馬限定往復の記述タグを収集する。"""
+
+    tags: list[str] = []
+    horse_age_raw = row.get("horse_age")
+    field_min_age_raw = row.get("field_min_age")
+    field_max_age_raw = row.get("field_max_age")
+    if (
+        current_date is not None
+        and 6 <= current_date.month <= 12
+        and isinstance(horse_age_raw, (int, float))
+        and int(horse_age_raw) == 3
+        and isinstance(field_min_age_raw, (int, float))
+        and int(field_min_age_raw) == 3
+        and isinstance(field_max_age_raw, (int, float))
+        and int(field_max_age_raw) >= 4
+    ):
+        tags.append("mixed_age_3yo_vs_older")
+    apprentice_code = str(row.get("current_apprentice_code") or "").strip()
+    if apprentice_code in {"1", "2", "3", "4"} and jockey_changed is False:
+        tags.append("retained_apprentice_allowance")
+    affiliation = clean_whitespace(row.get("current_affiliation_name"))
+    venue_code = str(row.get("current_venue_code") or "").strip()
+    if affiliation == "関東" and venue_code in {"08", "09"}:
+        tags.append("east_to_west_expedition")
+    elif affiliation == "関西" and venue_code in {"05", "06"}:
+        tags.append("west_to_east_expedition")
+    cur_sex = str(row.get("current_sex_code") or "").strip()
+    prev_sex = str(row.get("previous_sex_code") or "").strip()
+    prev2_sex = str(row.get("prev2_sex_code") or "").strip()
+    prev3_sex = str(row.get("prev3_sex_code") or "").strip()
+    if cur_sex == "3" and prev_sex == "1":
+        tags.append("first_run_after_gelding")
+    elif cur_sex == "3" and prev_sex == "3" and (prev2_sex == "1" or (prev2_sex == "3" and prev3_sex == "1")):
+        tags.append("second_or_third_run_after_gelding")
+    cur_cf = row.get("current_class_fact")
+    prev_cf = getattr(previous, "class_fact", None) if previous is not None else row.get("previous_class_fact")
+    cur_female_only = (
+        cur_cf.get("is_female_only") if isinstance(cur_cf, dict) else getattr(cur_cf, "is_female_only", None)
+    )
+    prev_female_only = (
+        prev_cf.get("is_female_only") if isinstance(prev_cf, dict) else getattr(prev_cf, "is_female_only", None)
+    )
+    if (
+        (cur_sex == "2" or cur_female_only is True)
+        and isinstance(cur_female_only, bool)
+        and isinstance(prev_female_only, bool)
+    ):
+        if prev_female_only is True and cur_female_only is False:
+            tags.append("female_only_to_mixed_sex")
+        elif prev_female_only is False and cur_female_only is True:
+            tags.append("mixed_sex_to_female_only")
+    return tags
+
+
 def _build_condition_changes(row: dict[str, object], previous: RaceLastStart | None) -> RaceConditionChanges:
     """今回条件と前走条件の差分を算出する。"""
 
@@ -901,6 +971,15 @@ def _build_condition_changes(row: dict[str, object], previous: RaceLastStart | N
             and 0.0 <= prev_tdiff.seconds <= 0.2
         ):
             shock_tags.append("prior_close_defeat_within_0.2s")
+        if (
+            class_change.get("change") == "upgrade"
+            and prev_finish is not None
+            and prev_finish.value == 1
+            and prev_tdiff is not None
+            and prev_tdiff.seconds is not None
+            and prev_tdiff.seconds <= -0.3
+        ):
+            shock_tags.append("class_up_dominant_prior_win")
     if current_frame is not None and previous_frame is not None:
         if previous_frame >= 5 and current_frame <= 2:
             shock_tags.append("outer_to_inner_frame_shift")
@@ -926,29 +1005,7 @@ def _build_condition_changes(row: dict[str, object], previous: RaceLastStart | N
             shock_tags.append("first_stored_jra_surface")
         elif career_facts.get("same_surface_distance_starts") == 0:
             shock_tags.append("first_stored_jra_surface_distance")
-    horse_age_raw = row.get("horse_age")
-    field_min_age_raw = row.get("field_min_age")
-    field_max_age_raw = row.get("field_max_age")
-    if (
-        current_date is not None
-        and 6 <= current_date.month <= 12
-        and isinstance(horse_age_raw, (int, float))
-        and int(horse_age_raw) == 3
-        and isinstance(field_min_age_raw, (int, float))
-        and int(field_min_age_raw) == 3
-        and isinstance(field_max_age_raw, (int, float))
-        and int(field_max_age_raw) >= 4
-    ):
-        shock_tags.append("mixed_age_3yo_vs_older")
-    apprentice_code = str(row.get("current_apprentice_code") or "").strip()
-    if apprentice_code in {"1", "2", "3", "4"} and jockey_changed is False:
-        shock_tags.append("retained_apprentice_allowance")
-    affiliation = clean_whitespace(row.get("current_affiliation_name"))
-    venue_code = str(row.get("current_venue_code") or "").strip()
-    if affiliation == "関東" and venue_code in {"08", "09"}:
-        shock_tags.append("east_to_west_expedition")
-    elif affiliation == "関西" and venue_code in {"05", "06"}:
-        shock_tags.append("west_to_east_expedition")
+    shock_tags.extend(_collect_profile_shock_tags(row, previous, current_date, jockey_changed))
 
     return RaceConditionChanges(
         distance=ConditionValueChange(

@@ -17,6 +17,7 @@ from jvdata_bridge_mcp.tools.training._normalization import (
     horse_number_sort_key,
     is_plausible_four_furlongs_seconds,
     is_sharp_closing_lap,
+    is_slope_training_type,
     is_valid_training_quality,
     parse_horse_number_int,
     valid_training_quality_sql,
@@ -156,7 +157,7 @@ def _session_metrics(rows: list[Mapping[str, object]]) -> tuple[float | None, st
         elif kind == "light_conditioning":
             light_count += 1
 
-        is_slope = "坂" in str(session.get("training_type") or "")
+        is_slope = is_slope_training_type(session.get("training_type"))
         strong_cutoff = 52.5 if is_slope else 51.5
         normal_cutoff = 54.5 if is_slope else 53.5
         if four_furlongs <= strong_cutoff:

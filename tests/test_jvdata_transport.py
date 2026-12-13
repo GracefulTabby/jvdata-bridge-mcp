@@ -212,7 +212,7 @@ def _exercise_http() -> None:
         assert health["status"] == "ok"
         assert health["server"] == "jvdata-bridge-mcp"
         assert health["tool_count"] == 50
-        assert health["resource_count"] == 6
+        assert health["resource_count"] == 10
         assert isinstance(health["pid"], int) and health["pid"] > 0
         server_pid = health["pid"]
         if os.name != "nt":

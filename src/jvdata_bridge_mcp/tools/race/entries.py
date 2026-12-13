@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated, Callable
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -28,6 +29,9 @@ class EntryItem(BaseModel):
     frame_number: int | None = None
     sex_name: str | None = None
     horse_age: int | None = None
+    birth_date: str | None = Field(default=None, description="生年月日（ISO日付）")
+    breeder_name: str | None = Field(default=None, description="生産者名")
+    auction_price_yen: int | None = Field(default=None, description="対象レース日以前のセリ最高取引価格（円）")
     affiliation_name: str | None = None
     jockey_id: str | None = None
     jockey_name: str | None = None
@@ -52,9 +56,19 @@ class EntriesListOutput(BaseModel):
 _SQL = """
 SELECT DISTINCT ON (c.race_id, c.horse_number)
     c.race_id AS race_code, c.horse_number, c.horse_id, c.horse_name, c.frame_number, c.sex_name, c.horse_age,
+    h.birth_date, h.breeder_name, mp.auction_price_yen,
     c.affiliation_name, c.jockey_id, c.jockey_name, c.apprentice_code,
     c.trainer_id, c.trainer_name, c.owner_name, c.assigned_weight_kg
 FROM jv_mart.race_cards AS c
+LEFT JOIN jv_mart.horses AS h ON h.horse_id = c.horse_id
+LEFT JOIN LATERAL (
+    SELECT MAX(m.transaction_price_yen) AS auction_price_yen
+    FROM jv_mart.horse_market_prices AS m
+    WHERE m.horse_id = c.horse_id
+      AND COALESCE(m.data_stage_code, '') <> '0'
+      AND m.transaction_price_yen > 0
+      AND COALESCE(m.market_end_date, m.market_start_date, m.created_date) < :target_date
+) AS mp ON TRUE
 WHERE c.race_id = :race_code AND c.horse_number BETWEEN 1 AND 18
 ORDER BY c.race_id, c.horse_number, c.horse_id
 """
@@ -64,7 +78,7 @@ def build_entries_list_tool(database: JvDataDatabase) -> Callable[..., object]:
     """read-only DBを注入したentries_list関数を作る。"""
 
     async def entries_list(race_code: RaceCode) -> EntriesListOutput:
-        """保存済み出馬表の馬、枠、所属、騎手、見習減量、調教師、馬主、斤量を取得する。
+        """保存済み出馬表の馬、枠、生年月日、生産者、セリ価格、所属、騎手、見習減量、調教師、馬主、斤量を取得する。
 
         馬体重、結果側の取消・除外状態、対象レースのオッズ・人気・結果は含めない。
         現在のAV/JC通知はrace_forecast_context.current_entry_observationsで別に確認する。
@@ -72,11 +86,18 @@ def build_entries_list_tool(database: JvDataDatabase) -> Callable[..., object]:
         """
 
         target_date = race_date_from_code(race_code)
-        rows = await fetch_rows(database, _SQL, {"race_code": race_code})
+        rows = await fetch_rows(database, _SQL, {"race_code": race_code, "target_date": target_date})
         for row in rows:
             code = str(row.get("apprentice_code") or "").strip()
             row["apprentice_code"] = code if code and code != "0" else None
             row["apprentice_weight_reduction_kg"] = _APPRENTICE_REDUCTION_KG.get(code)
+            raw_birth = row.get("birth_date")
+            row["birth_date"] = raw_birth.isoformat() if isinstance(raw_birth, date) else clean_whitespace(raw_birth)
+            row["breeder_name"] = clean_whitespace(row.get("breeder_name"))
+            raw_price = row.get("auction_price_yen")
+            row["auction_price_yen"] = (
+                int(raw_price) if isinstance(raw_price, (int, float)) and not isinstance(raw_price, bool) else None
+            )
             row["jockey_name"] = clean_person_name(row.get("jockey_name"))
             row["trainer_name"] = clean_person_name(row.get("trainer_name"))
             row["owner_name"] = clean_whitespace(row.get("owner_name"))

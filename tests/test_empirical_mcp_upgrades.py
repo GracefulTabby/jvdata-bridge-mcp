@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date, datetime
 from typing import AsyncIterator
 
 import pytest
@@ -18,8 +18,9 @@ from jvdata_bridge_mcp.tools._race_boundary import RaceBoundary
 from jvdata_bridge_mcp.tools.odds import table as odds_table
 from jvdata_bridge_mcp.tools.prediction import probabilities
 from jvdata_bridge_mcp.tools.prediction._speed_read_model import SpeedQualityStatus
-from jvdata_bridge_mcp.tools.race import condition_changes, recent_form
+from jvdata_bridge_mcp.tools.race import condition_changes, entries, recent_form
 from jvdata_bridge_mcp.tools.race._entry_changes import CurrentEntryObservations
+from jvdata_bridge_mcp.tools.training import _normalization as training_norm
 from jvdata_bridge_mcp.tools.training import condition_summary, evaluation
 
 ALLOWED_SCHEMAS: frozenset[str] = frozenset({"jv_data", "jv_mart", "jv_ref"})
@@ -455,3 +456,132 @@ def test_condition_changes_emit_age_apprentice_and_expedition_tags() -> None:
     older = dict(row, horse_age=5, race_date="2026-03-10")
     change_older = condition_changes._build_condition_changes(older, condition_changes._make_last_start(older))
     assert "mixed_age_3yo_vs_older" not in change_older.condition_shock_tags
+
+
+def test_training_slope_normalization_and_facility_combo_flag() -> None:
+    """英語training_type('slope'/'woodchip')を正しく坂路/コース判定し併用フラグを保持する。"""
+
+    assert training_norm.is_slope_training_type("slope") is True
+    assert training_norm.is_slope_training_type("坂路") is True
+    assert training_norm.is_slope_training_type("woodchip") is False
+    assert training_norm.breeze_threshold_seconds("slope") == 58.0
+    assert training_norm.breeze_threshold_seconds("woodchip") == 57.0
+    assert training_norm.is_sharp_breeze_session("slope", 53.2, 12.4, 12.1) is True
+    assert training_norm.is_sharp_breeze_session("woodchip", 53.2, 12.4, 12.1) is False
+    assert training_norm.is_sharp_breeze_session("woodchip", 52.8, 12.0, 11.7) is True
+    assert "LOWER(COALESCE(s.training_type, '')) = 'slope'" in evaluation._SQL
+    assert "has_facility_combo" in evaluation._SQL
+
+    item = evaluation._item_from_row(
+        {
+            "horse_number": 5,
+            "horse_id": "H050",
+            "horse_name": "併用テスト",
+            "valid_four_furlongs_count": 6,
+            "breeze_count": 5,
+            "sharp_breeze_count": 2,
+            "has_facility_combo": True,
+            "best_4f_seconds": 52.1,
+            "best_breeze_4f_seconds": 52.1,
+            "latest_breeze_non_decel": True,
+            "training_center": "1",
+            "lap_400_200_seconds": 12.4,
+            "lap_200_0_seconds": 12.0,
+            "condition_score": 7.5,
+            "trend_score": 6.5,
+        }
+    )
+    assert item.has_facility_combo is True
+    assert item.volume_tier == "high_volume_sharp"
+
+
+def test_condition_changes_emit_class_up_gelding_and_female_switch_tags() -> None:
+    """圧勝昇級・去勢1〜3戦目・牝馬限定往復の各ショックタグを正確に付与する。"""
+
+    base_row: dict[str, object] = {
+        "race_date": "2026-11-15",
+        "current_venue_code": "05",
+        "current_meeting_day": 4,
+        "current_track": "平地 芝 左回り",
+        "previous_track_name": "平地 芝 左回り",
+        "previous_race_code": "2026101805040405",
+        "previous_race_date": "2026-10-18",
+        "horse_id": "H099",
+        "horse_age": 3,
+        "field_min_age": 3,
+        "field_max_age": 5,
+        "current_class_name": "1勝クラス",
+        "previous_class_name": "未勝利",
+        "current_class_fact": {"is_female_only": False},
+        "previous_class_fact": {"is_female_only": True},
+        "current_distance": 1600,
+        "previous_distance": 1600,
+        "current_assigned_weight": 54.0,
+        "previous_assigned_weight": 54.0,
+        "current_jockey_name": "騎手A",
+        "previous_jockey_name": "騎手A",
+        "previous_finish_position": 1,
+        "previous_time_difference_seconds": -0.4,
+        "current_sex_code": "2",
+        "previous_sex_code": "2",
+    }
+    change = condition_changes._build_condition_changes(base_row, condition_changes._make_last_start(base_row))
+    assert "class_up_dominant_prior_win" in change.condition_shock_tags
+    assert "female_only_to_mixed_sex" in change.condition_shock_tags
+    assert "mixed_sex_to_female_only" not in change.condition_shock_tags
+
+    relief_row = dict(
+        base_row,
+        current_class_fact={"is_female_only": True},
+        previous_class_fact={"is_female_only": False},
+        previous_time_difference_seconds=-0.1,
+    )
+    change_relief = condition_changes._build_condition_changes(
+        relief_row, condition_changes._make_last_start(relief_row)
+    )
+    assert "class_up_dominant_prior_win" not in change_relief.condition_shock_tags
+    assert "mixed_sex_to_female_only" in change_relief.condition_shock_tags
+
+    geld1 = dict(base_row, current_sex_code="3", previous_sex_code="1")
+    change_g1 = condition_changes._build_condition_changes(geld1, condition_changes._make_last_start(geld1))
+    assert "first_run_after_gelding" in change_g1.condition_shock_tags
+    assert "second_or_third_run_after_gelding" not in change_g1.condition_shock_tags
+
+    geld2 = dict(base_row, current_sex_code="3", previous_sex_code="3", prev2_sex_code="1")
+    change_g2 = condition_changes._build_condition_changes(geld2, condition_changes._make_last_start(geld2))
+    assert "second_or_third_run_after_gelding" in change_g2.condition_shock_tags
+
+    geld3 = dict(base_row, current_sex_code="3", previous_sex_code="3", prev2_sex_code="3", prev3_sex_code="1")
+    change_g3 = condition_changes._build_condition_changes(geld3, condition_changes._make_last_start(geld3))
+    assert "second_or_third_run_after_gelding" in change_g3.condition_shock_tags
+
+
+def test_entries_list_exposes_debut_birth_breeder_and_auction_price(monkeypatch: pytest.MonkeyPatch) -> None:
+    """entries_listが生年月日・生産者・対象日以前セリ価格を正規化して返す。"""
+
+    captured_params: dict[str, object] = {}
+
+    async def fake_fetch(db: object, sql: str, params: dict[str, object], **kwargs: object) -> list[dict[str, object]]:
+        assert "final_win_odds" not in sql
+        assert "jv_mart.horse_market_prices" in sql
+        assert "< :target_date" in sql
+        captured_params.update(params)
+        return [
+            {
+                "race_code": "2026121306050405",
+                "horse_number": 3,
+                "horse_id": "2024100001",
+                "horse_name": "デビューホース",
+                "birth_date": date(2024, 2, 11),
+                "breeder_name": " ノーザンファーム ",
+                "auction_price_yen": 66000000,
+                "apprentice_code": "0",
+            }
+        ]
+
+    monkeypatch.setattr(entries, "fetch_rows", fake_fetch)
+    out = asyncio.run(entries.build_entries_list_tool(object())("2026121306050405"))
+    assert captured_params["target_date"] == date(2026, 12, 13)
+    assert out.entries[0].birth_date == "2024-02-11"
+    assert out.entries[0].breeder_name == "ノーザンファーム"
+    assert out.entries[0].auction_price_yen == 66_000_000

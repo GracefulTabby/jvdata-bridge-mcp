@@ -19,6 +19,7 @@ from jvdata_bridge_mcp.tools.training._normalization import (
     parse_horse_number_int,
     row_int,
     sharp_breeze_sql,
+    slope_training_sql,
     valid_four_furlongs_sql,
     valid_training_quality_sql,
 )
@@ -35,6 +36,7 @@ SUMMARY_SCORE_SEMANTICS = (
 )
 _VALID_FOUR_FURLONGS = valid_four_furlongs_sql("s.four_furlongs_seconds")
 _VALID_QUALITY = valid_training_quality_sql("s")
+_IS_SLOPE = slope_training_sql("s.training_type")
 _SHARP_BREEZE = sharp_breeze_sql("s")
 
 
@@ -87,7 +89,7 @@ WITH target AS MATERIALIZED (
         s.lap_200_0_seconds,
         s.source_sequence,
         CASE
-            WHEN s.training_type LIKE '%坂%' THEN s.four_furlongs_seconds <= 58.0
+            WHEN {_IS_SLOPE} THEN s.four_furlongs_seconds <= 58.0
             ELSE s.four_furlongs_seconds <= 57.0
         END AS is_breeze,
         ({_SHARP_BREEZE}) AS is_sharp_breeze,
