@@ -31,6 +31,10 @@ def test_knowledge_is_listed_and_readable_without_database() -> None:
         "jvdata://knowledge/spec/knowledge/horse-evaluation",
         "jvdata://knowledge/spec/knowledge/race-structure",
         "jvdata://knowledge/spec/knowledge/market-and-bets",
+        "jvdata://knowledge/spec/knowledge/debut-and-young-horses",
+        "jvdata://knowledge/spec/knowledge/class-and-conditions",
+        "jvdata://knowledge/spec/knowledge/stallion-aptitude-atlas",
+        "jvdata://knowledge/spec/knowledge/course-encyclopedia",
     }
     assert all(resource.mimeType == "text/markdown" for resource in resources)
     assert all("新潟" not in (resource.title or "") for resource in resources)
@@ -59,8 +63,8 @@ def test_knowledge_tools_return_exact_resource_content_and_metadata_without_data
         assert isinstance(listed, tuple)
         payload = listed[1]
         resources = await server.list_resources()
-        assert payload["count"] == len(resources) == 6
-        assert len(payload["resources"]) == 6
+        assert payload["count"] == len(resources) == 10
+        assert len(payload["resources"]) == 10
         for item, resource in zip(payload["resources"], resources, strict=True):
             assert item["uri"] == str(resource.uri)
             assert "content" not in item
@@ -169,6 +173,10 @@ def test_knowledge_output_metadata_cannot_mutate_snapshot() -> None:
                 },
                 "jvdata://knowledge/spec/knowledge/race-structure": {"2021-01-05", "2023-01-01", "2025-01-12"},
                 "jvdata://knowledge/spec/knowledge/market-and-bets": {"2021-01-05", "2024-01-01", "2025-01-12"},
+                "jvdata://knowledge/spec/knowledge/debut-and-young-horses": {"2021-01-05", "2024-01-01"},
+                "jvdata://knowledge/spec/knowledge/class-and-conditions": {"2021-01-05", "2024-01-01"},
+                "jvdata://knowledge/spec/knowledge/stallion-aptitude-atlas": {"2021-01-05", "2024-01-01"},
+                "jvdata://knowledge/spec/knowledge/course-encyclopedia": {"2021-01-05"},
             },
         ),
         (
@@ -185,6 +193,10 @@ def test_knowledge_output_metadata_cannot_mutate_snapshot() -> None:
                 },
                 "jvdata://knowledge/spec/knowledge/race-structure": {"2021-01-05", "2023-01-01", "2025-01-12"},
                 "jvdata://knowledge/spec/knowledge/market-and-bets": {"2021-01-05", "2024-01-01", "2025-01-12"},
+                "jvdata://knowledge/spec/knowledge/debut-and-young-horses": {"2021-01-05", "2024-01-01"},
+                "jvdata://knowledge/spec/knowledge/class-and-conditions": {"2021-01-05", "2024-01-01"},
+                "jvdata://knowledge/spec/knowledge/stallion-aptitude-atlas": {"2021-01-05", "2024-01-01"},
+                "jvdata://knowledge/spec/knowledge/course-encyclopedia": {"2021-01-05"},
             },
         ),
         (
@@ -196,6 +208,10 @@ def test_knowledge_output_metadata_cannot_mutate_snapshot() -> None:
                 "jvdata://knowledge/spec/knowledge/horse-evaluation": {"2021-01-05", "2022-01-01", "2024-01-01"},
                 "jvdata://knowledge/spec/knowledge/race-structure": {"2021-01-05", "2023-01-01"},
                 "jvdata://knowledge/spec/knowledge/market-and-bets": {"2021-01-05", "2024-01-01"},
+                "jvdata://knowledge/spec/knowledge/debut-and-young-horses": {"2021-01-05", "2024-01-01"},
+                "jvdata://knowledge/spec/knowledge/class-and-conditions": {"2021-01-05", "2024-01-01"},
+                "jvdata://knowledge/spec/knowledge/stallion-aptitude-atlas": {"2021-01-05", "2024-01-01"},
+                "jvdata://knowledge/spec/knowledge/course-encyclopedia": {"2021-01-05"},
             },
         ),
         (
@@ -207,6 +223,10 @@ def test_knowledge_output_metadata_cannot_mutate_snapshot() -> None:
                 "jvdata://knowledge/spec/knowledge/horse-evaluation": {"2021-01-05"},
                 "jvdata://knowledge/spec/knowledge/race-structure": {"2021-01-05"},
                 "jvdata://knowledge/spec/knowledge/market-and-bets": {"2021-01-05"},
+                "jvdata://knowledge/spec/knowledge/debut-and-young-horses": {"2021-01-05", "2024-01-01"},
+                "jvdata://knowledge/spec/knowledge/class-and-conditions": {"2021-01-05", "2024-01-01"},
+                "jvdata://knowledge/spec/knowledge/stallion-aptitude-atlas": {"2021-01-05", "2024-01-01"},
+                "jvdata://knowledge/spec/knowledge/course-encyclopedia": {"2021-01-05"},
             },
         ),
         (
@@ -218,6 +238,10 @@ def test_knowledge_output_metadata_cannot_mutate_snapshot() -> None:
                 "jvdata://knowledge/spec/knowledge/horse-evaluation": set(),
                 "jvdata://knowledge/spec/knowledge/race-structure": set(),
                 "jvdata://knowledge/spec/knowledge/market-and-bets": set(),
+                "jvdata://knowledge/spec/knowledge/debut-and-young-horses": set(),
+                "jvdata://knowledge/spec/knowledge/class-and-conditions": set(),
+                "jvdata://knowledge/spec/knowledge/stallion-aptitude-atlas": set(),
+                "jvdata://knowledge/spec/knowledge/course-encyclopedia": set(),
             },
         ),
     ],
@@ -227,7 +251,7 @@ def test_published_evidence_keeps_separate_audits_and_target_date_classification
 ) -> None:
     boundary = date.fromisoformat(target_date)
     resources = load_knowledge_resources()
-    assert len(resources) == 6
+    assert len(resources) == 10
     for resource in resources:
         uri = str(resource.uri)
         metadata = (resource.meta or {})["jvdata/knowledge"]

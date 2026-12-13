@@ -194,6 +194,106 @@
           "evidence_timing": "post_race_results"
         }
       ]
+    },
+    {
+      "uri": "jvdata://knowledge/spec/knowledge/debut-and-young-horses",
+      "name": "spec-knowledge-debut-and-young-horses",
+      "title": "競馬予想知識：新馬・未勝利・若駒評価",
+      "description": "初出走・若駒戦における生月、セリ取引価格、生産牧場と厩舎階層、坂路ウッド併用調教、馬格、初戦枠順の定量評価。",
+      "kind": "knowledge",
+      "status": "published",
+      "path": "spec/debut-and-young-horses.md",
+      "supporting_evidence_periods": [
+        {
+          "start": "2021-01-05",
+          "end": "2026-12-13",
+          "sample_size": 28563,
+          "kind": "historical_empirical_audit",
+          "scope": "jra_flat_debut_birth_month_auction_price_and_frame_bias",
+          "evidence_timing": "post_race_results"
+        },
+        {
+          "start": "2024-01-01",
+          "end": "2026-12-13",
+          "sample_size": 11322,
+          "kind": "jra_flat_empirical_audit",
+          "scope": "shinba_slope_woodchip_combo_workout_breeder_and_body_weight_audit",
+          "evidence_timing": "post_race_results"
+        }
+      ]
+    },
+    {
+      "uri": "jvdata://knowledge/spec/knowledge/class-and-conditions",
+      "name": "spec-knowledge-class-and-conditions",
+      "title": "競馬予想知識：クラス昇級・ハンデ・性別条件・去勢・厩舎ローテ・重賞",
+      "description": "昇級初戦の芝ダ非対称性、牝馬限定と混合戦の往復、ハンデ斤量帯、去勢後走数推移、厩舎階層別叩き曲線、重賞固有構造。",
+      "kind": "knowledge",
+      "status": "published",
+      "path": "spec/class-and-conditions.md",
+      "supporting_evidence_periods": [
+        {
+          "start": "2021-01-05",
+          "end": "2026-12-13",
+          "sample_size": 281762,
+          "kind": "historical_empirical_audit",
+          "scope": "class_up_female_switch_handicap_gelding_two_era_and_graded_stakes_rules",
+          "evidence_timing": "post_race_results"
+        },
+        {
+          "start": "2024-01-01",
+          "end": "2026-12-13",
+          "sample_size": 125873,
+          "kind": "out_of_time_trainer_campaign_audit",
+          "scope": "trainer_prior_win_rate_tiers_2021_2023_tested_on_2024_2026_layoff_and_tataki_stages",
+          "evidence_timing": "post_race_results"
+        }
+      ]
+    },
+    {
+      "uri": "jvdata://knowledge/spec/knowledge/stallion-aptitude-atlas",
+      "name": "spec-knowledge-stallion-aptitude-atlas",
+      "title": "競馬予想知識：主要種牡馬・系統の条件別適性事典",
+      "description": "現代JRA主要種牡馬の芝・ダート・道悪・洋芝・距離帯・2歳戦における実測複勝率・回収率と少標本系統フォールバック。",
+      "kind": "knowledge",
+      "status": "published",
+      "path": "spec/stallion-aptitude-atlas.md",
+      "supporting_evidence_periods": [
+        {
+          "start": "2021-01-05",
+          "end": "2026-12-13",
+          "sample_size": 281762,
+          "kind": "historical_empirical_audit",
+          "scope": "top_45_jra_stallions_surface_ground_youshiba_distance_and_2yo_profiles",
+          "evidence_timing": "post_race_results"
+        },
+        {
+          "start": "2024-01-01",
+          "end": "2026-12-13",
+          "sample_size": 139437,
+          "kind": "jra_flat_empirical_audit",
+          "scope": "emerging_15_jra_stallions_recent_surface_ground_and_distance_profiles",
+          "evidence_timing": "post_race_results"
+        }
+      ]
+    },
+    {
+      "uri": "jvdata://knowledge/spec/knowledge/course-encyclopedia",
+      "name": "spec-knowledge-course-encyclopedia",
+      "title": "競馬予想知識：JRA全10場コース別定量プロファイル事典",
+      "description": "JRA全10競馬場・主要84平地コースの実測RPCI・良道悪4角位置占有率・内外枠複勝率および単勝回収率のリファレンス。",
+      "kind": "knowledge",
+      "status": "published",
+      "path": "spec/course-encyclopedia.md",
+      "supporting_evidence_periods": [
+        {
+          "start": "2021-01-05",
+          "end": "2026-12-13",
+          "sample_size": 19807,
+          "kind": "historical_empirical_audit",
+          "scope": "all_10_jra_venues_84_flat_courses_rpci_4c_position_and_frame_profiles",
+          "evidence_timing": "post_race_results"
+        }
+      ]
     }
   ]
 }

@@ -148,5 +148,5 @@ def test_doctor_reports_tool_and_resource_counts(
     payload = json.loads(capsys.readouterr().out)
     assert payload["ok"] is True
     assert payload["tool_count"] == 50
-    assert payload["resource_count"] == 6
+    assert payload["resource_count"] == 10
     assert seen_timeouts == [60]

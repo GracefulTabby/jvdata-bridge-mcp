@@ -357,7 +357,7 @@
       "date_detail": "現在DBに収録された基本情報・原票の値。対象レース以前への履歴再集計や時刻による足切りはしない。現在の実世界や当日速報まで同期済みであることは保証しない。",
       "notes": "対象の現在収録の基本項目を馬番順に返す。結果・対象オッズ・馬体重を含めない。未発走の検査はしない。",
       "source_file": "src/jvdata_bridge_mcp/tools/race/entries.py",
-      "source_line": 66,
+      "source_line": 80,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -429,6 +429,45 @@
                 ],
                 "default": null,
                 "title": "Horse Age"
+              },
+              "birth_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "生年月日（ISO日付）",
+                "title": "Birth Date"
+              },
+              "breeder_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "生産者名",
+                "title": "Breeder Name"
+              },
+              "auction_price_yen": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "対象レース日以前のセリ最高取引価格（円）",
+                "title": "Auction Price Yen"
               },
               "affiliation_name": {
                 "anyOf": [
@@ -5143,7 +5182,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "recent_runsは説明に返す近走数。全経歴の集計は別に行う。間隔は最後に収録されたJRA出走からの日数。",
       "source_file": "src/jvdata_bridge_mcp/tools/race/condition_changes.py",
-      "source_line": 990,
+      "source_line": 1028,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -18945,7 +18984,7 @@
       "date_detail": "対象開催日−21日を下限に、対象レースと現在時刻より前の品質有効な調教を取得。同じ日付の調教は実施時刻が分かるものだけを採用し、時刻不明を朝の調教と推測しない。21日間は現在日ではなく対象開催日から数える。",
       "notes": "直近21日の調教をbreeze（時計本追い切り）とlight_conditioning（軽め調整）に分離し、週末や直前の軽め調整で本追い切り評価を減点しない。追い方/併せや好調確率は自動補完しない。",
       "source_file": "src/jvdata_bridge_mcp/tools/training/evaluation.py",
-      "source_line": 342,
+      "source_line": 355,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -19037,6 +19076,12 @@
                 "description": "調教負荷区分（high_volume_sharp/high_volume_standard/standard_breeze/light_only/none）",
                 "title": "Volume Tier",
                 "type": "string"
+              },
+              "has_facility_combo": {
+                "default": false,
+                "description": "直前21日に坂路とコース双方で本追い切りを消化した併用調整か",
+                "title": "Has Facility Combo",
+                "type": "boolean"
               },
               "best_4f_seconds": {
                 "anyOf": [
@@ -19179,7 +19224,7 @@
       "date_detail": "対象開催日−21日を下限に、対象レースと現在時刻より前の品質有効な調教を取得。同じ日付の調教は実施時刻が分かるものだけを採用し、時刻不明を朝の調教と推測しない。21日間は現在日ではなく対象開催日から数える。",
       "notes": "軽め調整を除いた本追い切り基準のcondition/trend平均でcombined_scoreを算出し、ranked_entriesに全馬順位、high_performers/low_performersにlimit件ずつの抽出結果を返す。",
       "source_file": "src/jvdata_bridge_mcp/tools/training/condition_summary.py",
-      "source_line": 367,
+      "source_line": 369,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -19699,7 +19744,7 @@
       "date_detail": "対象開催日−21日を下限に、対象レースと現在時刻より前の品質有効な調教を取得。同じ日付の調教は実施時刻が分かるものだけを採用し、時刻不明を朝の調教と推測しない。21日間は現在日ではなく対象開催日から数える。",
       "notes": "坂路とウッド/芝/ダートコースで異なる時計閾値を使い、本追い切り本数・高速追切本数・終い1F鋭さから記述的強度スコアを算出する。好走確率や仕上がりの保証ではない。",
       "source_file": "src/jvdata_bridge_mcp/tools/training/intensity.py",
-      "source_line": 185,
+      "source_line": 186,
       "inputSchema": {
         "properties": {
           "race_code": {
