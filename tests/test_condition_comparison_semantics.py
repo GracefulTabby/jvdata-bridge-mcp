@@ -75,6 +75,7 @@ def test_frame_shift_campaign_index_and_shock_tags() -> None:
     assert change.starts_in_current_campaign == 2
     assert set(change.condition_shock_tags) == {
         "distance_shortening_200m_plus",
+        "distance_shortening_400m_plus",
         "surface_switch_turf_to_dirt",
         "weight_drop_2kg_plus",
         "outer_to_inner_frame_shift",
@@ -82,3 +83,7 @@ def test_frame_shift_campaign_index_and_shock_tags() -> None:
         "tight_turnaround_after_close_effort",
         "first_stored_jra_surface",
     }
+
+    close_defeat_row = dict(row, previous_finish_position=4)
+    close_defeat = _build_condition_changes(close_defeat_row, _make_last_start(close_defeat_row))
+    assert "prior_close_defeat_within_0.2s" in close_defeat.condition_shock_tags

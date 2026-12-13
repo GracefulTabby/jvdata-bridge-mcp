@@ -3683,7 +3683,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "recent_runsは既定5。condition_runsは既定0で、指定すると直近の外にある同材質/距離/コース履歴も探す。",
       "source_file": "src/jvdata_bridge_mcp/tools/race/recent_form.py",
-      "source_line": 253,
+      "source_line": 272,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -4378,6 +4378,19 @@
                 "default": null,
                 "description": "上がり3ハロン。秒",
                 "title": "Last Three Furlongs Seconds"
+              },
+              "last_three_furlongs_rank": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "過去レース内の完走馬間上がり3ハロン順位（1=最速）",
+                "title": "Last Three Furlongs Rank"
               },
               "pci": {
                 "anyOf": [
@@ -5130,7 +5143,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "recent_runsは説明に返す近走数。全経歴の集計は別に行う。間隔は最後に収録されたJRA出走からの日数。",
       "source_file": "src/jvdata_bridge_mcp/tools/race/condition_changes.py",
-      "source_line": 934,
+      "source_line": 990,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -5867,6 +5880,18 @@
                 "default": null,
                 "title": "Race Date"
               },
+              "meeting_day": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Meeting Day"
+              },
               "start_time": {
                 "anyOf": [
                   {
@@ -6011,6 +6036,19 @@
                 "description": "今回の枠番",
                 "title": "Frame Number"
               },
+              "horse_age": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "今回の馬齢",
+                "title": "Horse Age"
+              },
               "jockey_name": {
                 "anyOf": [
                   {
@@ -6024,6 +6062,19 @@
                 "description": "今回の騎手",
                 "title": "Jockey Name"
               },
+              "apprentice_code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "減量騎手コード（0=なし,1=☆1kg,2=△2kg,3=▲3kg,4=★4kg）",
+                "title": "Apprentice Code"
+              },
               "trainer_name": {
                 "anyOf": [
                   {
@@ -6036,6 +6087,19 @@
                 "default": null,
                 "description": "今回の調教師",
                 "title": "Trainer Name"
+              },
+              "affiliation_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "所属区分名（関東/関西等）",
+                "title": "Affiliation Name"
               },
               "assigned_weight": {
                 "anyOf": [
@@ -10168,7 +10232,7 @@
       "date_detail": "対象レースについて、実行時点に確認できる発走前の発表観測を読む。DBの実際の取得時刻は不明とし、発表・分析時刻で補完しない。過去日の予想再現はしない。",
       "notes": "同一発表の発走前観測。任意の凍結model_probabilitiesと倍率を研究用に比較。モデルを再実行せず、投資価値は断定しない。",
       "source_file": "src/jvdata_bridge_mcp/tools/odds/table.py",
-      "source_line": 166,
+      "source_line": 178,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -10603,6 +10667,45 @@
             "default": null,
             "description": "単勝全頭取得時の市場インプライド確率合計（Σ 1/odds）",
             "title": "Overround"
+          },
+          "requested_synthetic_odds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "combinations指定時の有効買い目合成オッズ（1 / Σ(1/odds)、複勝・ワイドは最低オッズ基準）",
+            "title": "Requested Synthetic Odds"
+          },
+          "flat_stake_min_return_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "combinations指定時の均等購入最小払戻倍率（min(odds) / 有効買い目点数、1.0未満はトリガミ確定）",
+            "title": "Flat Stake Min Return Ratio"
+          },
+          "late_compression_torigami_risk": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "均等購入最小払戻倍率が発走直前オッズ下落安全域（1.20倍）未満のトリガミ警戒フラグ",
+            "title": "Late Compression Torigami Risk"
           },
           "missing_combinations": {
             "items": {
@@ -14267,7 +14370,7 @@
       "date_detail": "対象開催日より厳密に前の確定・完全な実績を使い、同日別レースを除く。線形SQLの履歴上限は対象開催日で、JSON特徴量には現在日による制限もある。学習時の集計範囲を維持し、当時の発表版・取得時刻は復元しない。",
       "notes": "現在ロスターの同じ着順分布から勝率・2着内・3着内と4券種を返す。3頭以上のワイド的中確率の総和は3。combinationsは計200件以内。線形は未較正の標準PL、採用済みJSONは保存された較正値を使う。",
       "source_file": "src/jvdata_bridge_mcp/tools/prediction/probabilities.py",
-      "source_line": 191,
+      "source_line": 198,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -14293,6 +14396,12 @@
             "default": null,
             "description": "必要時だけ指定。quinella/wide/trio/trifectaの組合せ計200件以内。省略は券種ごと上位20件",
             "title": "Combinations"
+          },
+          "allow_partial_speed": {
+            "default": false,
+            "description": "一部馬に速度指標が未収録でも、未収録馬をunscored_horse_numbersへ分離して収録済み出走馬の相対確率を返すか",
+            "title": "Allow Partial Speed",
+            "type": "boolean"
           }
         },
         "required": [
@@ -14651,6 +14760,14 @@
               "$ref": "#/$defs/RaceProbabilityItem"
             },
             "title": "Probabilities",
+            "type": "array"
+          },
+          "unscored_horse_numbers": {
+            "description": "速度指標未収録により確率正規化の対象外とした馬番",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Unscored Horse Numbers",
             "type": "array"
           },
           "model_version": {
@@ -18828,7 +18945,7 @@
       "date_detail": "対象開催日−21日を下限に、対象レースと現在時刻より前の品質有効な調教を取得。同じ日付の調教は実施時刻が分かるものだけを採用し、時刻不明を朝の調教と推測しない。21日間は現在日ではなく対象開催日から数える。",
       "notes": "直近21日の調教をbreeze（時計本追い切り）とlight_conditioning（軽め調整）に分離し、週末や直前の軽め調整で本追い切り評価を減点しない。追い方/併せや好調確率は自動補完しない。",
       "source_file": "src/jvdata_bridge_mcp/tools/training/evaluation.py",
-      "source_line": 284,
+      "source_line": 342,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -18909,6 +19026,18 @@
                 "title": "Breeze Count",
                 "type": "integer"
               },
+              "sharp_breeze_count": {
+                "default": 0,
+                "description": "直前21日の終い鋭伸（加速または同ラップかつ坂路<=12.3s/コース<=11.8s）本追い切り本数",
+                "title": "Sharp Breeze Count",
+                "type": "integer"
+              },
+              "volume_tier": {
+                "default": "none",
+                "description": "調教負荷区分（high_volume_sharp/high_volume_standard/standard_breeze/light_only/none）",
+                "title": "Volume Tier",
+                "type": "string"
+              },
               "best_4f_seconds": {
                 "anyOf": [
                   {
@@ -18921,6 +19050,19 @@
                 "default": null,
                 "description": "直前21日の最良4F時計（秒）",
                 "title": "Best 4F Seconds"
+              },
+              "best_breeze_4f_seconds": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "直前21日の本追い切り最良4F時計（秒）。本追い切り0本時はnull",
+                "title": "Best Breeze 4F Seconds"
               },
               "best_last_1f_seconds": {
                 "anyOf": [
@@ -19037,7 +19179,7 @@
       "date_detail": "対象開催日−21日を下限に、対象レースと現在時刻より前の品質有効な調教を取得。同じ日付の調教は実施時刻が分かるものだけを採用し、時刻不明を朝の調教と推測しない。21日間は現在日ではなく対象開催日から数える。",
       "notes": "軽め調整を除いた本追い切り基準のcondition/trend平均でcombined_scoreを算出し、ranked_entriesに全馬順位、high_performers/low_performersにlimit件ずつの抽出結果を返す。",
       "source_file": "src/jvdata_bridge_mcp/tools/training/condition_summary.py",
-      "source_line": 307,
+      "source_line": 367,
       "inputSchema": {
         "properties": {
           "race_code": {

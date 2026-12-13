@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from contextlib import asynccontextmanager
 from threading import RLock
 from typing import AsyncIterator
+from weakref import WeakKeyDictionary
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
@@ -39,6 +41,18 @@ class JvDataDatabase:
         self._engine: AsyncEngine | None = None
         self._columns_cache: dict[tuple[str, str], tuple[str, ...]] = {}
         self._cache_lock: RLock = RLock()
+        self._semaphores: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = WeakKeyDictionary()
+
+    def _connection_semaphore(self) -> asyncio.Semaphore:
+        """稼働イベントループ単位で接続プール上限に同期した同時実行セマフォを返す。"""
+
+        loop = asyncio.get_running_loop()
+        semaphore = self._semaphores.get(loop)
+        if semaphore is None:
+            capacity = max(1, self.settings.pool_size + self.settings.max_overflow)
+            semaphore = asyncio.Semaphore(capacity)
+            self._semaphores[loop] = semaphore
+        return semaphore
 
     @property
     def engine(self) -> AsyncEngine:
@@ -69,15 +83,16 @@ class JvDataDatabase:
     ) -> AsyncIterator[AsyncConnection]:
         """読み取り専用トランザクションの接続を非同期に1本取得する。"""
 
-        async with self.engine.begin() as connection:
-            await connection.execute(text("SET TRANSACTION READ ONLY"))
-            if statement_timeout_seconds is not None:
-                timeout_milliseconds: int = max(1, statement_timeout_seconds) * 1000
-                await connection.execute(
-                    text("SELECT set_config('statement_timeout', :timeout, true)"),
-                    {"timeout": str(timeout_milliseconds)},
-                )
-            yield connection
+        async with self._connection_semaphore():
+            async with self.engine.begin() as connection:
+                await connection.execute(text("SET TRANSACTION READ ONLY"))
+                if statement_timeout_seconds is not None:
+                    timeout_milliseconds: int = max(1, statement_timeout_seconds) * 1000
+                    await connection.execute(
+                        text("SELECT set_config('statement_timeout', :timeout, true)"),
+                        {"timeout": str(timeout_milliseconds)},
+                    )
+                yield connection
 
     async def relation_columns(
         self,
@@ -159,6 +174,7 @@ class JvDataDatabase:
     async def dispose(self) -> None:
         """接続プールを非同期に破棄する。"""
 
+        self._semaphores.clear()
         if self._engine is not None:
             await self._engine.dispose()
             self._engine = None

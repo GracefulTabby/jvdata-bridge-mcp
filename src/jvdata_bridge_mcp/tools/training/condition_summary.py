@@ -13,9 +13,12 @@ from jvdata_bridge_mcp.tools._race_boundary import training_before_target_sql
 from jvdata_bridge_mcp.tools._runtime import fetch_rows
 from jvdata_bridge_mcp.tools._text import clean_whitespace
 from jvdata_bridge_mcp.tools.training._normalization import (
+    classify_volume_tier,
     is_sharp_closing_lap,
     lap_acceleration_profile,
     parse_horse_number_int,
+    row_int,
+    sharp_breeze_sql,
     valid_four_furlongs_sql,
     valid_training_quality_sql,
 )
@@ -32,6 +35,7 @@ SUMMARY_SCORE_SEMANTICS = (
 )
 _VALID_FOUR_FURLONGS = valid_four_furlongs_sql("s.four_furlongs_seconds")
 _VALID_QUALITY = valid_training_quality_sql("s")
+_SHARP_BREEZE = sharp_breeze_sql("s")
 
 
 class TrainingConditionSummaryOutput(BaseModel):
@@ -86,6 +90,7 @@ WITH target AS MATERIALIZED (
             WHEN s.training_type LIKE '%坂%' THEN s.four_furlongs_seconds <= 58.0
             ELSE s.four_furlongs_seconds <= 57.0
         END AS is_breeze,
+        ({_SHARP_BREEZE}) AS is_sharp_breeze,
         ROW_NUMBER() OVER (
             PARTITION BY c.horse_id
             ORDER BY s.training_date DESC, s.training_time DESC NULLS LAST, s.source_sequence DESC NULLS LAST
@@ -117,9 +122,24 @@ WITH target AS MATERIALIZED (
     SELECT
         horse_id,
         COUNT(*) FILTER (WHERE is_breeze) AS breeze_count,
-        MIN(four_furlongs_seconds) AS best_4f_seconds
+        COUNT(*) FILTER (WHERE is_sharp_breeze) AS sharp_breeze_count,
+        MIN(four_furlongs_seconds) AS best_4f_seconds,
+        MIN(four_furlongs_seconds) FILTER (WHERE is_breeze) AS best_breeze_4f_seconds
     FROM session_rows
     GROUP BY horse_id
+), latest_breeze AS MATERIALIZED (
+    SELECT DISTINCT ON (horse_id)
+        horse_id,
+        (
+            lap_200_0_seconds IS NOT NULL
+            AND lap_400_200_seconds IS NOT NULL
+            AND lap_200_0_seconds BETWEEN 5.0 AND 25.0
+            AND lap_400_200_seconds BETWEEN 5.0 AND 25.0
+            AND lap_200_0_seconds <= lap_400_200_seconds + 0.2
+        ) AS latest_breeze_non_decel
+    FROM session_rows
+    WHERE is_breeze
+    ORDER BY horse_id, session_number ASC
 ), latest_type AS MATERIALIZED (
     SELECT DISTINCT ON (horse_id)
         horse_id,
@@ -173,7 +193,10 @@ SELECT
     c.horse_name,
     COALESCE(stats.valid_four_furlongs_count, 0) AS valid_four_furlongs_count,
     COALESCE(bs.breeze_count, 0) AS breeze_count,
+    COALESCE(bs.sharp_breeze_count, 0) AS sharp_breeze_count,
     bs.best_4f_seconds,
+    bs.best_breeze_4f_seconds,
+    COALESCE(lb.latest_breeze_non_decel, FALSE) AS latest_breeze_non_decel,
     anchor.lap_400_200_seconds,
     anchor.lap_200_0_seconds,
     CASE
@@ -204,6 +227,7 @@ SELECT
     END AS trend_score
 FROM target_cards AS c
 LEFT JOIN breeze_summary AS bs ON bs.horse_id = c.horse_id
+LEFT JOIN latest_breeze AS lb ON lb.horse_id = c.horse_id
 LEFT JOIN stats ON stats.horse_id = c.horse_id
 LEFT JOIN anchor ON anchor.horse_id = c.horse_id
 ORDER BY c.horse_number
@@ -223,31 +247,64 @@ def _numeric(row: Mapping[str, object], key: str) -> float | None:
     return float(value) if isinstance(value, (int, float)) else None
 
 
+def _is_light_only(row: Mapping[str, object]) -> bool:
+    """本追い切り0本かつ軽め調整のみかを判定する。"""
+
+    return (
+        "breeze_count" in row and row_int(row, "breeze_count") == 0 and row_int(row, "valid_four_furlongs_count") > 0
+    )
+
+
 def _adjusted_condition(row: Mapping[str, object]) -> float | None:
     raw = _numeric(row, "condition_score")
     if raw is None:
         return None
-    if is_sharp_closing_lap(row):
+    if is_sharp_closing_lap(row) and not _is_light_only(row):
         return min(10.0, round(raw + 0.5, 1))
     return raw
 
 
-def _performer(row: Mapping[str, object], score: float, adjusted_cond: float | None) -> dict[str, object]:
+def _adjusted_trend(row: Mapping[str, object]) -> float | None:
+    raw = _numeric(row, "trend_score")
+    if raw is None:
+        return None
+    if (
+        raw < 5.0
+        and row_int(row, "breeze_count") >= 2
+        and is_sharp_closing_lap(row)
+        and row.get("latest_breeze_non_decel") is True
+    ):
+        return 5.0
+    return raw
+
+
+def _performer(
+    row: Mapping[str, object],
+    score: float,
+    adjusted_cond: float | None,
+    adjusted_trend: float | None,
+) -> dict[str, object]:
     """上位・下位候補に含めるスコアと最小限の事実を返す。"""
 
     lap_400_200 = _numeric(row, "lap_400_200_seconds")
     lap_200_0 = _numeric(row, "lap_200_0_seconds")
     _, lap_profile = lap_acceleration_profile(lap_400_200, lap_200_0)
+    valid_count = row_int(row, "valid_four_furlongs_count")
+    breeze_count = row_int(row, "breeze_count")
+    sharp_breeze_count = row_int(row, "sharp_breeze_count")
     return {
         "horse_number": parse_horse_number_int(row.get("horse_number")),
         "horse_name": clean_whitespace(row.get("horse_name")) or "",
         "ketto_toroku_bango": str(row.get("horse_id") or ""),
         "combined_score": round(score, 2),
         "raw_condition_score": adjusted_cond,
-        "trend_score": _numeric(row, "trend_score"),
-        "valid_four_furlongs_count": int(row.get("valid_four_furlongs_count") or 0),
-        "breeze_count": int(row.get("breeze_count") or 0),
+        "trend_score": adjusted_trend,
+        "valid_four_furlongs_count": valid_count,
+        "breeze_count": breeze_count,
+        "sharp_breeze_count": sharp_breeze_count,
+        "volume_tier": classify_volume_tier(valid_count, breeze_count, sharp_breeze_count),
         "best_4f_seconds": _numeric(row, "best_4f_seconds"),
+        "best_breeze_4f_seconds": _numeric(row, "best_breeze_4f_seconds"),
         "best_last_1f_seconds": lap_200_0,
         "lap_profile": lap_profile,
     }
@@ -256,25 +313,28 @@ def _performer(row: Mapping[str, object], score: float, adjusted_cond: float | N
 def _output(race_code: str, rows: list[Mapping[str, object]], limit: int) -> TrainingConditionSummaryOutput:
     """SQL行からscore分布と候補を構築する。"""
 
-    scored: list[tuple[Mapping[str, object], float, float | None]] = []
+    scored: list[tuple[Mapping[str, object], float, float | None, float | None]] = []
     for row in rows:
         cond = _adjusted_condition(row)
-        trend = _numeric(row, "trend_score")
+        trend = _adjusted_trend(row)
         score_values = [value for value in (cond, trend) if value is not None]
         if score_values:
-            scored.append((row, sum(score_values) / len(score_values), cond))
-    scores = [score for _, score, _ in scored]
+            scored.append((row, sum(score_values) / len(score_values), cond, trend))
+    scores = [score for _, score, _, _ in scored]
     ordered = sorted(scored, key=lambda pair: (-pair[1], _number_sort(pair[0])))
+    eligible_high = [entry for entry in ordered if not _is_light_only(entry[0])]
     high_cap = limit if limit != 100 else 5
-    high = [_performer(row, score, cond) for row, score, cond in ordered if score >= 6.0][:high_cap]
-    if not high and ordered:
-        high = [_performer(row, score, cond) for row, score, cond in ordered[: min(limit, 3)]]
+    high = [_performer(row, score, cond, trend) for row, score, cond, trend in eligible_high if score >= 6.0][
+        :high_cap
+    ]
+    if not high and eligible_high:
+        high = [_performer(row, score, cond, trend) for row, score, cond, trend in eligible_high[: min(limit, 3)]]
     low = [
-        _performer(row, score, cond)
-        for row, score, cond in sorted(scored, key=lambda pair: (pair[1], _number_sort(pair[0])))
+        _performer(row, score, cond, trend)
+        for row, score, cond, trend in sorted(scored, key=lambda pair: (pair[1], _number_sort(pair[0])))
         if score <= 4.0
     ][: min(limit, 5)]
-    ranked = [_performer(row, score, cond) for row, score, cond in ordered[:limit]]
+    ranked = [_performer(row, score, cond, trend) for row, score, cond, trend in ordered[:limit]]
     return TrainingConditionSummaryOutput(
         race_code=race_code,
         average_score=round(mean(scores), 1) if scores else None,

@@ -69,6 +69,18 @@ class OddsTableOutput(BaseModel):
     returned_count: int = 0
     truncated: bool = False
     overround: float | None = Field(default=None, description="単勝全頭取得時の市場インプライド確率合計（Σ 1/odds）")
+    requested_synthetic_odds: float | None = Field(
+        default=None,
+        description="combinations指定時の有効買い目合成オッズ（1 / Σ(1/odds)、複勝・ワイドは最低オッズ基準）",
+    )
+    flat_stake_min_return_ratio: float | None = Field(
+        default=None,
+        description="combinations指定時の均等購入最小払戻倍率（min(odds) / 有効買い目点数、1.0未満はトリガミ確定）",
+    )
+    late_compression_torigami_risk: bool | None = Field(
+        default=None,
+        description="均等購入最小払戻倍率が発走直前オッズ下落安全域（1.20倍）未満のトリガミ警戒フラグ",
+    )
     missing_combinations: list[str] = Field(default_factory=list)
     items: list[CombinationOdds] = Field(default_factory=list)
     scheduled_start_at: str | None = None
@@ -249,6 +261,23 @@ def build_odds_table_tool(database: JvDataDatabase) -> Callable[..., object]:
                     if item.odds_status == "available" and item.odds is not None and item.odds > 0:
                         item.market_win_share = round((1.0 / item.odds) / inv_sum, 4)
 
+        requested_synthetic_odds: float | None = None
+        flat_stake_min_return_ratio: float | None = None
+        late_compression_torigami_risk: bool | None = None
+        if requested and not truncated:
+            effective_odds = [
+                item.odds if item.odds is not None and item.odds > 0 else item.odds_minimum
+                for item in items
+                if item.odds_status == "available"
+            ]
+            positive_odds = [value for value in effective_odds if value is not None and value > 0]
+            if positive_odds:
+                inv_total = sum(1.0 / value for value in positive_odds)
+                requested_synthetic_odds = round(1.0 / inv_total, 3)
+                min_ratio = round(min(positive_odds) / len(positive_odds), 3)
+                flat_stake_min_return_ratio = min_ratio
+                late_compression_torigami_risk = min_ratio < 1.2
+
         found = {item.combination for item in items}
         missing = sorted(set(requested) - found) if matching <= cap else []
         expected = {int(n) for n in first.get("expected_horse_numbers", []) if n is not None}
@@ -288,6 +317,9 @@ def build_odds_table_tool(database: JvDataDatabase) -> Callable[..., object]:
             returned_count=len(items),
             truncated=truncated,
             overround=overround,
+            requested_synthetic_odds=requested_synthetic_odds,
+            flat_stake_min_return_ratio=flat_stake_min_return_ratio,
+            late_compression_torigami_risk=late_compression_torigami_risk,
             missing_combinations=missing,
             items=items,
         )

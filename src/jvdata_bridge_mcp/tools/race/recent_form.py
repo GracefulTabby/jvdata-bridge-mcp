@@ -76,6 +76,9 @@ class RaceRecentFormItem(BaseModel):
     elapsed_seconds: float | None = Field(default=None, description="走破タイム。秒")
     time_difference_seconds: float | None = Field(default=None, description="勝馬とのタイム差。秒")
     last_three_furlongs_seconds: float | None = Field(default=None, description="上がり3ハロン。秒")
+    last_three_furlongs_rank: int | None = Field(
+        default=None, description="過去レース内の完走馬間上がり3ハロン順位（1=最速）"
+    )
     pci: float | None = Field(
         default=None, description="当該馬の個体PCI（50超=後半加速瞬発型、50未満=前半負荷持続型）"
     )
@@ -165,14 +168,29 @@ WITH target AS (
     FROM jv_mart.race_cards AS c
     WHERE c.race_id = ANY(ARRAY(SELECT race_id FROM selected_race_ids))
     ORDER BY c.race_id, c.horse_id, c.horse_number
-), selected_results AS MATERIALIZED (
+), selected_results_dedup AS MATERIALIZED (
     SELECT DISTINCT ON (r.race_id, r.horse_id)
-        r.race_id, r.horse_id, r.margin_code, r.source_record_id, r.is_finisher
+        r.race_id, r.horse_id, r.margin_code, r.source_record_id, r.is_starter, r.is_finisher,
+        r.last_three_furlongs_seconds
     FROM jv_mart.race_results AS r
     WHERE r.race_id = ANY(ARRAY(SELECT race_id FROM selected_race_ids))
       AND (r.is_final_result IS TRUE OR r.result_status_code = 'provisional_complete')
       AND r.is_complete_result IS TRUE
     ORDER BY r.race_id, r.horse_id, r.source_record_id
+), selected_results AS MATERIALIZED (
+    SELECT
+        r.race_id, r.horse_id, r.margin_code, r.source_record_id, r.is_finisher,
+        CASE
+            WHEN r.is_starter IS TRUE AND r.is_finisher IS TRUE AND r.last_three_furlongs_seconds > 0 THEN
+                RANK() OVER (
+                    PARTITION BY r.race_id
+                    ORDER BY CASE
+                        WHEN r.is_starter IS TRUE AND r.is_finisher IS TRUE AND r.last_three_furlongs_seconds > 0
+                        THEN r.last_three_furlongs_seconds
+                    END ASC NULLS LAST
+                )::int
+        END AS last_three_furlongs_rank
+    FROM selected_results_dedup AS r
 ), selected_seconds AS MATERIALIZED (
     SELECT r.race_id, MIN(r.elapsed_seconds) AS elapsed_seconds
     FROM jv_mart.race_results AS r
@@ -215,6 +233,7 @@ WITH target AS (
         h.elapsed_seconds,
         CASE WHEN h.finish_position = 1 THEN 0.0 ELSE h.time_difference_seconds END AS time_difference_seconds,
         h.last_three_furlongs_seconds,
+        rr.last_three_furlongs_rank,
         h.corner_1_position,
         h.corner_2_position,
         h.corner_3_position,
