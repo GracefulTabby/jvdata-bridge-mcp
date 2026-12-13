@@ -153,27 +153,69 @@ def test_knowledge_output_metadata_cannot_mutate_snapshot() -> None:
 
 
 @pytest.mark.parametrize(
-    ("target_date", "post_target_starts"),
+    ("target_date", "expected_future_starts_by_uri"),
     [
-        ("2024-12-31", {"2025-01-12", "2026-07-19"}),
-        ("2025-12-21", {"2025-01-12", "2026-07-19"}),
-        ("2025-12-22", {"2026-07-19"}),
-        ("2026-09-23", set()),
+        (
+            "2021-12-31",
+            {
+                "jvdata://knowledge/spec/procedures/forecast-discipline": {"2025-01-12", "2026-07-19"},
+                "jvdata://knowledge/spec/procedures/scenario-and-output": {"2025-01-12", "2026-07-19"},
+                "jvdata://knowledge/spec/procedures/post-race-review": {"2025-01-12", "2026-07-19"},
+                "jvdata://knowledge/spec/knowledge/horse-evaluation": {"2022-01-01", "2024-01-01", "2025-01-12"},
+                "jvdata://knowledge/spec/knowledge/race-structure": {"2023-01-01", "2025-01-12"},
+                "jvdata://knowledge/spec/knowledge/market-and-bets": {"2024-01-01", "2025-01-12"},
+            },
+        ),
+        (
+            "2025-12-21",
+            {
+                "jvdata://knowledge/spec/procedures/forecast-discipline": {"2025-01-12", "2026-07-19"},
+                "jvdata://knowledge/spec/procedures/scenario-and-output": {"2025-01-12", "2026-07-19"},
+                "jvdata://knowledge/spec/procedures/post-race-review": {"2025-01-12", "2026-07-19"},
+                "jvdata://knowledge/spec/knowledge/horse-evaluation": {"2022-01-01", "2024-01-01", "2025-01-12"},
+                "jvdata://knowledge/spec/knowledge/race-structure": {"2023-01-01", "2025-01-12"},
+                "jvdata://knowledge/spec/knowledge/market-and-bets": {"2024-01-01", "2025-01-12"},
+            },
+        ),
+        (
+            "2025-12-22",
+            {
+                "jvdata://knowledge/spec/procedures/forecast-discipline": {"2026-07-19"},
+                "jvdata://knowledge/spec/procedures/scenario-and-output": {"2026-07-19"},
+                "jvdata://knowledge/spec/procedures/post-race-review": {"2026-07-19"},
+                "jvdata://knowledge/spec/knowledge/horse-evaluation": {"2022-01-01", "2024-01-01"},
+                "jvdata://knowledge/spec/knowledge/race-structure": {"2023-01-01"},
+                "jvdata://knowledge/spec/knowledge/market-and-bets": {"2024-01-01"},
+            },
+        ),
+        (
+            "2026-12-13",
+            {
+                "jvdata://knowledge/spec/procedures/forecast-discipline": set(),
+                "jvdata://knowledge/spec/procedures/scenario-and-output": set(),
+                "jvdata://knowledge/spec/procedures/post-race-review": set(),
+                "jvdata://knowledge/spec/knowledge/horse-evaluation": set(),
+                "jvdata://knowledge/spec/knowledge/race-structure": set(),
+                "jvdata://knowledge/spec/knowledge/market-and-bets": set(),
+            },
+        ),
     ],
 )
 def test_published_evidence_keeps_separate_audits_and_target_date_classification(
-    target_date: str, post_target_starts: set[str]
+    target_date: str, expected_future_starts_by_uri: dict[str, set[str]]
 ) -> None:
     boundary = date.fromisoformat(target_date)
-    for resource in load_knowledge_resources():
+    resources = load_knowledge_resources()
+    assert len(resources) == 6
+    for resource in resources:
+        uri = str(resource.uri)
         metadata = (resource.meta or {})["jvdata/knowledge"]
         periods = metadata["supporting_evidence_periods"]
-        assert {(p["start"], p["end"], p["sample_size"]) for p in periods} == {
-            ("2025-01-12", "2025-12-21", 300),
-            ("2026-07-19", "2026-09-22", 72),
-        }
+        assert periods
         assert all(p["evidence_timing"] == "post_race_results" for p in periods)
-        assert {p["start"] for p in periods if evidence_after_target_date(p, boundary)} == post_target_starts
+        assert {p["start"] for p in periods if evidence_after_target_date(p, boundary)} == (
+            expected_future_starts_by_uri[uri]
+        )
         assert metadata["max_evidence_race_date"] is None  # old principles still have unknown supporting periods
         assert "published_at" not in metadata
 

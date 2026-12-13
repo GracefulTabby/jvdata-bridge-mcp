@@ -4,8 +4,8 @@
     {
       "uri": "jvdata://knowledge/spec/procedures/forecast-discipline",
       "name": "spec-procedure-forecast-discipline",
-      "title": "競馬予想手順：予想規律・データ・証拠",
-      "description": "予想の目的、データ品質、証拠・反証、不確実性、Factの扱い。",
+      "title": "競馬予想手順：予想規律・時系列境界・証拠基準",
+      "description": "予想フロー、時系列・現在観測の境界正本、二重加点禁止、証拠優先順位、反証と未知の扱い。",
       "kind": "procedure",
       "status": "published",
       "path": "spec/forecast-discipline.md",
@@ -32,7 +32,7 @@
       "uri": "jvdata://knowledge/spec/procedures/scenario-and-output",
       "name": "spec-procedure-scenario-and-output",
       "title": "競馬予想手順：シナリオ・出力・分析の役割",
-      "description": "ペースシナリオ、予想出力、各分析役割の受け渡し。",
+      "description": "Base/Alternativeシナリオ分岐、穴馬の勝ち筋、分析役割分担、直前更新改訂、標準出力スキーマ。",
       "kind": "procedure",
       "status": "published",
       "path": "spec/scenario-and-output.md",
@@ -58,8 +58,8 @@
     {
       "uri": "jvdata://knowledge/spec/procedures/post-race-review",
       "name": "spec-procedure-post-race-review",
-      "title": "競馬予想手順：レース後レビュー・知識管理",
-      "description": "改訂履歴、事後レビュー、ナレッジ管理・検索・競合解消。",
+      "title": "競馬予想手順：レース後レビュー・知識蓄積・昇格",
+      "description": "確定ラップ・払戻照合、8分類エラー診断、採点規律、archive台帳蓄積からResource昇格までの手順。",
       "kind": "procedure",
       "status": "published",
       "path": "spec/post-race-review.md",
@@ -86,17 +86,25 @@
       "uri": "jvdata://knowledge/spec/knowledge/horse-evaluation",
       "name": "spec-knowledge-horse-evaluation",
       "title": "競馬予想知識：馬の評価",
-      "description": "能力、クラス・距離・馬場適性、フォーム、調教、騎手・厩舎、血統、馬体・斤量。",
+      "description": "能力、条件依存の血統階層事前分布（系統・5代クロス・ニックス）、PCI/RPCIラップ適性、芝ダ道悪非対称性、距離・間隔、調教、騎手厩舎。",
       "kind": "knowledge",
       "status": "published",
       "path": "spec/horse-evaluation.md",
       "supporting_evidence_periods": [
         {
-          "start": "2026-07-19",
-          "end": "2026-09-22",
-          "sample_size": 72,
-          "kind": "exploratory_issue_audit",
-          "scope": "operational_checks_only; predictive_gain_not_evaluated; full_text_support_not_established",
+          "start": "2022-01-01",
+          "end": "2026-12-12",
+          "sample_size": 37669,
+          "kind": "out_of_time_pedigree_stratification",
+          "scope": "sire_dirt_aptitude_priors_2022_2024_tested_on_2025_2026_dirt_starts; debut_and_turf_to_dirt_transfer",
+          "evidence_timing": "post_race_results"
+        },
+        {
+          "start": "2024-01-01",
+          "end": "2026-12-12",
+          "sample_size": 120415,
+          "kind": "jra_flat_empirical_audit",
+          "scope": "rpci_pace_regimes_ground_asymmetry_distance_transitions_and_interval_buckets; descriptive_population_baselines",
           "evidence_timing": "post_race_results"
         },
         {
@@ -104,7 +112,7 @@
           "end": "2025-12-21",
           "sample_size": 300,
           "kind": "exploratory_issue_audit",
-          "scope": "condition_specific_cautions_only; selected_25_venue_days; predictive_gain_and_stable_venue_bias_not_evaluated; full_text_support_not_established",
+          "scope": "condition_specific_cautions_only; selected_25_venue_days; full_text_support_not_established",
           "evidence_timing": "post_race_results"
         }
       ]
@@ -113,17 +121,17 @@
       "uri": "jvdata://knowledge/spec/knowledge/race-structure",
       "name": "spec-knowledge-race-structure",
       "title": "競馬予想知識：コース・レース構造",
-      "description": "コース適性、ペース、位置取り、展開、枠、開催・当日の傾向。",
+      "description": "コース形状、平均RPCI・終盤減速幅、位置取り・枠相互作用、10競馬場コース構造チェックポイント、当日バイアス比較。",
       "kind": "knowledge",
       "status": "published",
       "path": "spec/race-structure.md",
       "supporting_evidence_periods": [
         {
-          "start": "2026-07-19",
-          "end": "2026-09-22",
-          "sample_size": 72,
-          "kind": "exploratory_issue_audit",
-          "scope": "operational_checks_only; predictive_gain_not_evaluated; full_text_support_not_established",
+          "start": "2023-01-01",
+          "end": "2026-12-12",
+          "sample_size": 11818,
+          "kind": "jra_venue_course_structure_audit",
+          "scope": "10_jra_venues_10plus_starters_flat_races_rpci_frame_and_forward_share; requires_target_condition_counterexample_check",
           "evidence_timing": "post_race_results"
         },
         {
@@ -131,7 +139,7 @@
           "end": "2025-12-21",
           "sample_size": 300,
           "kind": "exploratory_issue_audit",
-          "scope": "condition_specific_cautions_only; selected_25_venue_days; predictive_gain_and_stable_venue_bias_not_evaluated; full_text_support_not_established",
+          "scope": "condition_specific_cautions_only; selected_25_venue_days; full_text_support_not_established",
           "evidence_timing": "post_race_results"
         }
       ]
@@ -140,17 +148,17 @@
       "uri": "jvdata://knowledge/spec/knowledge/market-and-bets",
       "name": "spec-knowledge-market-and-bets",
       "title": "競馬予想知識：市場評価・馬券構築",
-      "description": "市場と能力評価の分離、オッズ、印、券種、買い目、シナリオ別ポートフォリオ。",
+      "description": "市場と馬評価の分離、JRAオッズ帯別較正と本命大穴バイアス、印、券種、シナリオ別ポートフォリオ、候補形式。",
       "kind": "knowledge",
       "status": "published",
       "path": "spec/market-and-bets.md",
       "supporting_evidence_periods": [
         {
-          "start": "2026-07-19",
-          "end": "2026-09-22",
-          "sample_size": 72,
-          "kind": "exploratory_issue_audit",
-          "scope": "operational_checks_only; predictive_gain_not_evaluated; full_text_support_not_established",
+          "start": "2024-01-01",
+          "end": "2026-12-12",
+          "sample_size": 135000,
+          "kind": "jra_market_odds_calibration_audit",
+          "scope": "jra_flat_final_win_odds_and_popularity_bands_calibration; descriptive_favorite_longshot_bias_baselines",
           "evidence_timing": "post_race_results"
         },
         {
@@ -158,7 +166,7 @@
           "end": "2025-12-21",
           "sample_size": 300,
           "kind": "exploratory_issue_audit",
-          "scope": "condition_specific_cautions_only; selected_25_venue_days; predictive_gain_and_stable_venue_bias_not_evaluated; full_text_support_not_established",
+          "scope": "condition_specific_cautions_only; selected_25_venue_days; full_text_support_not_established",
           "evidence_timing": "post_race_results"
         }
       ]

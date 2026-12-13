@@ -1,223 +1,90 @@
 # 予想手順：レース後レビュー・知識管理
 
-本文の数値例と序列は説明用の目安であり、検証済みの判定閾値ではない。根拠の適用範囲と不確実性はResourceメタデータと、予想規律の手順に従って確認する。
+時系列境界・事実と推論の分離の規律は [予想規律](jvdata://knowledge/spec/procedures/forecast-discipline) を正本とする。結果照合は結果閲覧前に `archive/` へ凍結保存した初期予想・買い目のみを対象とする。
 
-## Knowledge Record標準形
+## レース後レビューと8分類エラー診断
 
-すべてのナレッジは以下の形式を推奨。
+`race_evidence_collector(race_code)` で確定ラップ（`rpci`, `lap_regime`, `final_furlong_deceleration_seconds`）、各馬の確定着順・走破時計・`pci`・通過順位、および公式払戻を取得し、単なる「的中／不的中」ではなく判断プロセスを分解評価する。
+
+- **当たり・判断不良の例**: 根拠が弱いまま穴馬が展開の紛れや他馬のアクシデントで好走した場合は成功例としてルール化しない。
+- **外れ・判断良好の例**: 想定した構造・適性が機能し、出典付き観察に基づく不利や僅差の並びで外れた場合は安易に手法を否定しない。出遅れ・不利・故障を原因とするには出典付き観察が必要であり、着順や中止結果だけで原因を作らない。
+
+```text
+エラー診断分類:
+- race_structure_error   : コース特性・馬場・展開の大枠誤認
+- pace_error             : 前半ペース・RPCI帯・逃げ先行圧の見誤り
+- position_error         : 発馬・通過位置取りの誤認
+- horse_ability_error    : 純粋能力・相手レベルの過大/過小評価
+- condition_error        : 血統適性・距離/材質替わり・間隔ショック・馬体重・調教の誤認
+- market_error           : 市場支持・オッズ帯信頼度・過剰人気の見誤り
+- bet_construction_error : 馬順位は妥当だが券種・軸・点数・資金配分の構成ミス
+- random_event           : 出典付きで確認できる発走後の不利・アクシデント等
+```
+
+---
+
+## 結果照合と採点規律
+
+| 採点項目 | 条件と厳守ルール |
+|---|---|
+| 馬順位精度（標本数・本命勝率・勝馬の上位3頭内率・選択3頭の平均3着内頭数） | 凍結済み初期順位と公式完走着順から計算（公式同着は全該当馬を含む）。結果後に知った取消は別記録し分母を書き換えない |
+| 確率較正 | 結果前に明示した事象の確率のみ採点。位置モデル分布を勝率と混同しない |
+| 回収率（ROI） | 券種・組合せ・金額を結果前に凍結し、公式払戻と照合できる場合のみ算出 |
+| 事前市場価値 | 発走前に取得した適格オッズと同定義の事象確率に基づく評価のみ有効。最終オッズから遡及再計算しない |
+
+結果閲覧後に判明した過去傾向や当日の他レース結果を使って、初期予想の説明や順位を書き換えてはならない。改訂履歴や訂正は `03_review.json` への追記として保持する。
+
+---
+
+## 知識の蓄積とResource昇格プロトコル
+
+個別レースの出力とレビュー記録は Git 管理外の `archive/forecasts/<YYYYMMDD>/<race_code>/` に構造化保存する。
+
+1. `01_evaluation.json`: 市場照合前に凍結保存した独立馬評価・構造評価（`content_sha256` 付き）。
+2. `02_bets.json`: 発走前に凍結保存した市場比較・印・買い目（`evaluation_sha256` 紐付け必須）。
+3. `03_review.json`: レース確定後に記録する照合結果・8分類エラー・血統/ラップ/ショック仮説の成否・`candidate_hypotheses`。
+
+**知識昇格のルール**:
+- 1レースや少数の結果だけで公開Resourceを書き換えない。
+- 蓄積した `candidate_hypotheses`（または `sql_execute_custom_query` による大規模過去データ検証）から、同じ構造的発見・誤りパターンが複数開催日・十分な標本数で再現され、反例・適用限界・比較定義を整理できたものだけを、開発者の承認のもと `manifest.json` の `supporting_evidence_periods` を添えて公開Resourceへ昇格させる。
+
+### Knowledge Record 標準形
 
 ```yaml
-knowledge_id:
-title:
-kind: hypothesis
-status: experimental
+knowledge_id: null
+title: null
+kind: hypothesis  # hypothesis / rule / procedure
+status: experimental  # experimental / candidate / published
 resource_uri: null
 resource_content_sha256: null
 evidence_period:
   start: null
   end: null
-sample_size: null
+  sample_size: null
+  independent_days: null
 comparison_definition: null
 scope:
-  racecourse:
-  surface:
-  distance:
-  class:
-  condition:
-trigger:
-observation:
-interpretation:
-positive_effect:
-negative_effect:
-exceptions:
-counter_conditions:
-minimum_sample_size:
-confidence:
-data_sources:
+  racecourse: null
+  surface: null
+  distance: null
+  class: null
+  condition: null
+trigger: null
+observation: null
+interpretation: null
+positive_effect: null
+negative_effect: null
+exceptions: []
 counterexamples: []
 applicability_limits: []
-last_validated_at:
+confidence: unassessed
+last_validated_at: null
 ```
 
 ---
 
-## 印変更履歴
+## ナレッジ寿命と競合解消
 
-```yaml
-revision_history:
-  initial_forecast_id: null
-  initial_history_before_date: null
-  initial_content_sha256: null
-  revision_time: null
-  revision_analysis_at: null
-  new_fact_ids: []
-  before: null
-  after: null
-  reason: null
-```
-
-初回と発走前改訂は別版として保存する。結果後の誤記・来歴訂正は追記にし、初期理由・順位・証拠ハッシュ・採点を上書きしない。固定後の取消や追加履歴で、元の選択を遡って差し替えない。
-
----
-
-## Post-Race Review
-
-レース後は、
-
-```text
-当たった / 外れた
-```
-
-だけを評価してはいけない。
-
-見るもの：
-
-- ペース予測
-- 位置取り予測
-- 馬場評価
-- 能力評価
-- 市場評価
-- 買い目構築
-
----
-
-## 予想が当たり・判断が悪い例
-
-たまたま穴馬が来て当たったが、
-
-根拠が弱かった
-
-なら学習対象として成功にしない。
-
----
-
-## 予想が外れ・判断が良い例
-
-予想した構造・条件と実際の決着を分けて確認する。出遅れ・落馬・不利を失敗原因とするには、別の出典付き観察を挙げる。中止や順位変化だけで原因を作らない。
-
-外れが偶然・不利によるものだったと証明できなければ、原因は未確認のままにする。外れだけで判断を否定せず、想定した枝の範囲、能力の支持と反証、当時の未知を検討する。
-
----
-
-## レビュー分類
-
-```text
-race_structure_error:
-pace_error:
-position_error:
-horse_ability_error:
-condition_error:
-market_error:
-bet_construction_error:
-random_event:
-```
-
----
-
-## ナレッジ更新
-
-同じ誤りが蓄積した場合のみルール変更。
-
-1レースでルールを作り替えない。
-
----
-
-## 保存済みライブ予想の結果照合
-
-任意の過去時点を再現するバックテストは行わない。発走前に保存した初期予想について照合する。
-
-評価する期間・競馬場・季節・比較手順・目的・指標、標本選択・境界・除外／欠測の方針、各knowledge_idの適用と順位への作用を結果閲覧前に固定する。エージェント予想は、取得Factをエージェントが評価した初期選択を採点する。
-
-| 指標 | 条件 |
-|---|---|
-| 標本数、本命勝率、勝馬が選択3頭に含まれた率、選択3頭の実際の3着内頭数 | 初期順位と公式完走着順から計算。公式同着の全該当馬を含める |
-| 確率の採点 | 対象事象の確率を結果前に提示した場合だけ。位置と勝敗は別事象 |
-| 回収率 | 券種・組合せ・金額を結果前に固定し、公式払戻と照合できる場合だけ |
-| 市場価値・事前期待収益 | 有効な時点オッズと同じ事象の確率評価が必要。順位差だけから推定しない |
-
-発表時刻不明の取消・除外が結果で判明しても、元の分母と選択を保持し状態を別記録する。時計差0秒から同着を作らない。後日の過去走に先の対象結果が現れる場合は、先の予想が既に固定済みかと露出範囲を記録する。
-
----
-
-## Knowledge Confidence
-
-証拠強度は対象条件との一致、資料品質、独立した開催日の数、標本の偏り、反例、未見／既見の範囲から評価する。的中数や同じ決着の件数だけで高い確信に昇格しない。
-
-問題発見・変更に使った探索標本と、採用候補を固定した後の未見評価を分ける。モデルの最終学習・設定選択・過去の開発で既見の期間を確認し、学習期間の外であるだけで開発全体の未見評価とは呼ばない。未較正の仮想位置分布から勝敗性能・収益改善を主張しない。
-
----
-
-## 動的ナレッジと静的ナレッジ
-
-コース形状の資料は適用する世代・確認済み変更境界とともに保持する。長期的な脚質傾向も参照集団・期間・反例が必要で、永久に有効な静的事実とは扱わない。
-
-観察・根拠レースが対象レースと現在より前にあることを確認し、先行同日結果・当日調教には既知の時刻を必要とする。今日の成績・馬体・WF馬場・出走変更はrace_forecast_contextから取得し、既往証拠と現在観測を分ける。過去時点の情報を再現しない。実際のDB取得・取り込み時刻は不明として扱う。形状、記述統計、今回への仮説を別に保持し、公開・登録日時を適用判断の代わりに使わない。
-
----
-
-## ナレッジの寿命
-
-```yaml
-course_geometry:
-  scope: confirmed_configuration_era
-  boundary_source: null
-  later_changes: unknown_until_verified
-long_term_bias:
-  scope: recorded_reference_period_and_conditions
-  recheck: comparability_selection_and_counterexamples
-meeting_bias:
-  scope: observed_meeting_and_conditions
-same_day_bias:
-  scope: completed_races_before_target_and_now; provisional_explicit; deduplicate_history
-odds:
-  scope: single_prefinal_observation_before_start_and_now; current_day_allowed; age_reported
-```
-
-固定のTTLだけで適用・信頼度を決めない。コース世代や条件が変わった場合は再確認し、未知の変更境界や時点を推測しない。
-
----
-
-## ナレッジ検索
-
-RAG検索時は、
-
-```text
-中山1200
-```
-
-だけでなく、
-
-```text
-中山
-ダート
-1200
-稍重
-1勝クラス
-16頭
-先行馬少数
-```
-
-のように条件検索する。
-
----
-
-## Knowledge Conflict Resolution
-
-競合する知識は、対象条件の一致、資料品質、独立した標本、参照期間、反例、時点の適格性を比較する。新しい資料だけを優先しない。
-
-同じ過去走・同じ家族集計・同じ開催の結果を独立した複数の証拠として加算しない。両方に適用限界が残る場合は別の枝と未知を保持し、どの部分が順位に作用したかを記録する。
-
----
-
-## 例
-
-長期の前方好走と、当日の後方決着が異なる場合は、距離・材質・クラス・年齢・馬場・頭数・能力・ペースが比較可能かを先に読む。当日の数件だけで長期知識を上書きしない。
-
-予想は未発走レースが対象で、歴史バックテストは行わない。race_forecast_contextが返す先行同日結果は完全速報と確定を分け、収録遅れ・少数標本・履歴と当日集計の重複を明示する。結果後に取得した同日比較を初期予想の証拠へ戻さない。
-
----
-
-## 成果物の保存と公開
-
-個別予想・買い目・実行ログ・採点・集計レポートはGit管理外のarchive/にだけ保存する。
-公開するResourceは開発者が採用した判断知識であり、生データや個別のレース出力を含めない。
+- **寿命基準**: コース形状は確認済み改修世代、長期傾向・ニックス・条件替わり統計は参照期間と選択偏りの再点検、開催/当日傾向は当日の完了標本と天候馬場変化への追従を前提とし、固定TTLだけで信頼度を決めない。
+- **競合解消**: 複数の知識・指標が競合する場合は「新しい資料」を無条件優先せず、対象条件の一致度・標本数・独立開催日数・反例・二重加点の有無を比較し、両立不能な枝が残る場合は別シナリオとして不確実性を保持する。
+- **公開と成果物の分離**: 個別レースの予想・スナップショット・照合スコア・レビューノートは `archive/` に限定し、公開ResourceおよびTrackedコード・テストへ混入させない。
