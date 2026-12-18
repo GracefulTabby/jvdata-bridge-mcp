@@ -242,6 +242,7 @@ def summarize_reviews(forecasts_dir: Path = DEFAULT_FORECASTS_DIR) -> dict[str, 
     total_stake = 0
     total_payout = 0
     error_counts: dict[str, int] = dict.fromkeys(ERROR_CATEGORIES, 0)
+    branch_role_counts: dict[str, int] = {}
     hypotheses_index: dict[str, dict[str, Any]] = {}
 
     for path in review_files:
@@ -277,6 +278,11 @@ def summarize_reviews(forecasts_dir: Path = DEFAULT_FORECASTS_DIR) -> dict[str, 
         for err in review.get("error_categories") or []:
             if err in error_counts:
                 error_counts[err] += 1
+
+        actual = review.get("actual_outcome") if isinstance(review.get("actual_outcome"), dict) else {}
+        branch_role = str(review.get("realized_branch_role") or actual.get("realized_branch_role") or "").strip()
+        if branch_role:
+            branch_role_counts[branch_role] = branch_role_counts.get(branch_role, 0) + 1
 
         for hyp in review.get("candidate_hypotheses") or []:
             if not isinstance(hyp, dict):
@@ -333,6 +339,7 @@ def summarize_reviews(forecasts_dir: Path = DEFAULT_FORECASTS_DIR) -> dict[str, 
         "total_payout_yen": total_payout,
         "roi": round(total_payout / total_stake, 4) if total_stake > 0 else None,
         "error_counts": {k: v for k, v in error_counts.items() if v > 0},
+        "tactical_branch_outcomes": branch_role_counts,
         "hypothesis_aggregates": hypothesis_aggregates,
     }
 
@@ -353,6 +360,13 @@ def _format_markdown_summary(summary: dict[str, Any]) -> str:
     if summary["error_counts"]:
         for key, count in summary["error_counts"].items():
             lines.append(f"- `{key}`: {count}")
+    else:
+        lines.append("- None recorded")
+    lines.extend(["", "## Tactical Branch Realizations"])
+    branch_outcomes = summary.get("tactical_branch_outcomes") or {}
+    if branch_outcomes:
+        for role, count in sorted(branch_outcomes.items()):
+            lines.append(f"- `{role}`: {count}")
     else:
         lines.append("- None recorded")
     lines.extend(["", "## Candidate Hypotheses"])

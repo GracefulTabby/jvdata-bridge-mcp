@@ -5182,7 +5182,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "recent_runsは説明に返す近走数。全経歴の集計は別に行う。間隔は最後に収録されたJRA出走からの日数。",
       "source_file": "src/jvdata_bridge_mcp/tools/race/condition_changes.py",
-      "source_line": 1028,
+      "source_line": 1047,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -12182,7 +12182,7 @@
       "date_detail": "対象レース自身を除き、対象開催日と日本時間の現在日の早い方まで。前の日付は採用し、同日の結果は既知の発走予定時刻が対象発走予定時刻と現在時刻より前のものだけを採用する。完了実績を対象とし、完全速報も含める。任意の過去時点を復元する機能ではない。",
       "notes": "馬は直近最大15走、騎手は対象前365日以内の最大80騎乗を参照し、確認済みの発走前JC騎手変更を反映する。特定ペースでの好走確率や確定した恩恵を示すモデルではない。",
       "source_file": "src/jvdata_bridge_mcp/tools/pace/beneficiaries.py",
-      "source_line": 392,
+      "source_line": 634,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -12351,6 +12351,64 @@
                 "default": null,
                 "description": "対象日前の確定過去走における平均上がり3ハロン（秒）",
                 "title": "Average Last Three Furlongs"
+              },
+              "average_pci": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "対象日前の完了平地走における平均PCI（50未満=前傾持続耐性、50超=瞬発型）",
+                "title": "Average Pci"
+              },
+              "sustained_pace_starts": {
+                "default": 0,
+                "description": "対象日前のRPCI 48未満（前傾持続戦）出走数",
+                "title": "Sustained Pace Starts",
+                "type": "integer"
+              },
+              "sustained_pace_top3": {
+                "default": 0,
+                "description": "対象日前のRPCI 48未満（前傾持続戦）3着以内数",
+                "title": "Sustained Pace Top3",
+                "type": "integer"
+              },
+              "closing_sprint_starts": {
+                "default": 0,
+                "description": "対象日前のRPCI 52超（後傾瞬発戦）出走数",
+                "title": "Closing Sprint Starts",
+                "type": "integer"
+              },
+              "closing_sprint_top3": {
+                "default": 0,
+                "description": "対象日前のRPCI 52超（後傾瞬発戦）3着以内数",
+                "title": "Closing Sprint Top3",
+                "type": "integer"
+              },
+              "distance_delta_meters": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "直近確定走からの距離増減。m",
+                "title": "Distance Delta Meters"
+              },
+              "tactical_fit_tags": {
+                "description": "距離短縮ショック・ラップ帯実績・先行負荷に関する構造タグ",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Tactical Fit Tags",
+                "type": "array"
               }
             },
             "required": [
@@ -12457,6 +12515,56 @@
             "description": "脚質が判定された展開恩恵候補数",
             "title": "Count",
             "type": "integer"
+          },
+          "course_baseline_rpci": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "同コース過去完了レースの平均RPCI",
+            "title": "Course Baseline Rpci"
+          },
+          "course_lap_regime": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "同コース基準ラップ特性（sustained_pace / balanced_pace / closing_sprint）",
+            "title": "Course Lap Regime"
+          },
+          "sustained_pace_beneficiaries": {
+            "description": "前傾持続戦（RPCI<48）で浮上しやすい実績・距離短縮ショック候補",
+            "items": {
+              "$ref": "#/$defs/PaceBeneficiaryItem"
+            },
+            "title": "Sustained Pace Beneficiaries",
+            "type": "array"
+          },
+          "closing_sprint_beneficiaries": {
+            "description": "後傾瞬発戦（RPCI>52）で浮上しやすい前残り・瞬発力候補",
+            "items": {
+              "$ref": "#/$defs/PaceBeneficiaryItem"
+            },
+            "title": "Closing Sprint Beneficiaries",
+            "type": "array"
+          },
+          "front_pressure_risks": {
+            "description": "先行競り合い時に内枠包まれ・脚消耗リスクを負いやすい候補",
+            "items": {
+              "$ref": "#/$defs/PaceBeneficiaryItem"
+            },
+            "title": "Front Pressure Risks",
+            "type": "array"
           }
         },
         "required": [
@@ -13604,7 +13712,7 @@
       "date_detail": "対象開催日より厳密に前の確定・完全な実績を使い、同日別レースを除く。線形SQLの履歴上限は対象開催日で、JSON特徴量には現在日による制限もある。学習時の集計範囲を維持し、当時の発表版・取得時刻は復元しない。",
       "notes": "代表脚質と序盤先頭を区別。ペースと位置は別の周辺モデル。速度表示の欠測で停止しない。ペース確率は未較正のためnull。位置は8〜18頭の芝・ダート平地戦（新潟芝直線1000mを除く）。",
       "source_file": "src/jvdata_bridge_mcp/tools/prediction/scenarios.py",
-      "source_line": 283,
+      "source_line": 292,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -14163,6 +14271,453 @@
             ],
             "title": "RaceScenarioItem",
             "type": "object"
+          },
+          "RunnerTacticalGeometry": {
+            "additionalProperties": false,
+            "description": "枠並びと過去ラップ実績から整理した各馬の戦術プロファイル。",
+            "properties": {
+              "horse_number": {
+                "description": "馬番",
+                "title": "Horse Number",
+                "type": "integer"
+              },
+              "horse_name": {
+                "description": "馬名",
+                "title": "Horse Name",
+                "type": "string"
+              },
+              "frame_number": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "枠番",
+                "title": "Frame Number"
+              },
+              "early_expected_rank": {
+                "description": "最初の記録コーナーの期待順位",
+                "title": "Early Expected Rank",
+                "type": "number"
+              },
+              "early_lead_probability": {
+                "description": "最初の記録コーナーの先頭確率",
+                "title": "Early Lead Probability",
+                "type": "number"
+              },
+              "early_top3_probability": {
+                "description": "最初の記録コーナーの前3頭確率",
+                "title": "Early Top3 Probability",
+                "type": "number"
+              },
+              "fourth_expected_rank": {
+                "description": "4コーナーの期待順位",
+                "title": "Fourth Expected Rank",
+                "type": "number"
+              },
+              "inside_faster_early_count": {
+                "description": "内枠側で自身より先手を取りやすい馬の頭数",
+                "title": "Inside Faster Early Count",
+                "type": "integer"
+              },
+              "outside_faster_early_count": {
+                "description": "外枠側で序盤前3頭率が高く被せ圧力となる馬の頭数",
+                "title": "Outside Faster Early Count",
+                "type": "integer"
+              },
+              "distance_delta_meters": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "前走からの距離増減。m",
+                "title": "Distance Delta Meters"
+              },
+              "surface_switched": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "前走からの芝ダ替わり有無",
+                "title": "Surface Switched"
+              },
+              "historical_mean_pci": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "直近完了平地走の平均PCI",
+                "title": "Historical Mean Pci"
+              },
+              "sustained_regime_starts": {
+                "default": 0,
+                "description": "過去RPCI 48未満の前傾持続戦出走数",
+                "title": "Sustained Regime Starts",
+                "type": "integer"
+              },
+              "sustained_regime_top3": {
+                "default": 0,
+                "description": "過去RPCI 48未満の前傾持続戦3着内数",
+                "title": "Sustained Regime Top3",
+                "type": "integer"
+              },
+              "balanced_regime_starts": {
+                "default": 0,
+                "description": "過去RPCI 48〜52の平均ペース戦出走数",
+                "title": "Balanced Regime Starts",
+                "type": "integer"
+              },
+              "balanced_regime_top3": {
+                "default": 0,
+                "description": "過去RPCI 48〜52の平均ペース戦3着内数",
+                "title": "Balanced Regime Top3",
+                "type": "integer"
+              },
+              "sprint_regime_starts": {
+                "default": 0,
+                "description": "過去RPCI 52超の後傾瞬発戦出走数",
+                "title": "Sprint Regime Starts",
+                "type": "integer"
+              },
+              "sprint_regime_top3": {
+                "default": 0,
+                "description": "過去RPCI 52超の後傾瞬発戦3着内数",
+                "title": "Sprint Regime Top3",
+                "type": "integer"
+              },
+              "tactical_tags": {
+                "description": "枠順・距離替わり・ラップ適性の構造タグ",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Tactical Tags",
+                "type": "array"
+              }
+            },
+            "required": [
+              "horse_number",
+              "horse_name",
+              "early_expected_rank",
+              "early_lead_probability",
+              "early_top3_probability",
+              "fourth_expected_rank",
+              "inside_faster_early_count",
+              "outside_faster_early_count"
+            ],
+            "title": "RunnerTacticalGeometry",
+            "type": "object"
+          },
+          "TacticalBranch": {
+            "additionalProperties": false,
+            "description": "序盤の主導権争い・ラップ変容・4角隊列・有利馬を束ねた条件付き展開仮説。",
+            "properties": {
+              "branch_id": {
+                "description": "展開仮説の識別子",
+                "title": "Branch Id",
+                "type": "string"
+              },
+              "branch_role": {
+                "description": "構造位置付け（primary_structural_hypothesis / counter_structural_hypothesis / tail_volatility_hypothesis）",
+                "title": "Branch Role",
+                "type": "string"
+              },
+              "title": {
+                "description": "展開仮説の要約タイトル",
+                "title": "Title",
+                "type": "string"
+              },
+              "anchor_horse_numbers": {
+                "description": "この展開枝の起点となる馬番",
+                "items": {
+                  "type": "integer"
+                },
+                "title": "Anchor Horse Numbers",
+                "type": "array"
+              },
+              "trigger_conditions": {
+                "description": "この枝が発生する枠並び・騎手・距離トリガー",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Trigger Conditions",
+                "type": "array"
+              },
+              "position_model_support": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "description": "位置分布モデルが出力する生指標の参照値（枝の発生確率ではない）",
+                "title": "Position Model Support",
+                "type": "object"
+              },
+              "projected_lap_regime": {
+                "description": "想定ラップ構造（sustained_pace / balanced_pace / closing_sprint）",
+                "title": "Projected Lap Regime",
+                "type": "string"
+              },
+              "expected_rpci_direction": {
+                "description": "コース基準RPCIとの相対方向（lower_than_course_baseline / near_course_baseline / higher_than_course_baseline）",
+                "title": "Expected Rpci Direction",
+                "type": "string"
+              },
+              "fourth_corner_tactical_dynamics": {
+                "description": "序盤の攻防から想定される4コーナーまでの隊列変化",
+                "title": "Fourth Corner Tactical Dynamics",
+                "type": "string"
+              },
+              "favored_runners": {
+                "description": "この展開枝で有利となる候補",
+                "items": {
+                  "$ref": "#/$defs/TacticalRunnerMatch"
+                },
+                "title": "Favored Runners",
+                "type": "array"
+              },
+              "vulnerable_runners": {
+                "description": "この展開枝で不利になりやすい馬",
+                "items": {
+                  "$ref": "#/$defs/TacticalRunnerRisk"
+                },
+                "title": "Vulnerable Runners",
+                "type": "array"
+              }
+            },
+            "required": [
+              "branch_id",
+              "branch_role",
+              "title",
+              "projected_lap_regime",
+              "expected_rpci_direction",
+              "fourth_corner_tactical_dynamics"
+            ],
+            "title": "TacticalBranch",
+            "type": "object"
+          },
+          "TacticalRunnerMatch": {
+            "additionalProperties": false,
+            "description": "特定展開枝で浮上する有利馬と根拠。",
+            "properties": {
+              "horse_number": {
+                "description": "馬番",
+                "title": "Horse Number",
+                "type": "integer"
+              },
+              "horse_name": {
+                "description": "馬名",
+                "title": "Horse Name",
+                "type": "string"
+              },
+              "match_reasons": {
+                "description": "この枝で浮上する根拠",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Match Reasons",
+                "type": "array"
+              },
+              "early_expected_rank": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "基準モデル最初の記録コーナー期待順位",
+                "title": "Early Expected Rank"
+              },
+              "fourth_expected_rank": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "基準モデル4コーナー期待順位",
+                "title": "Fourth Expected Rank"
+              },
+              "historical_mean_pci": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "過去平均PCI",
+                "title": "Historical Mean Pci"
+              },
+              "regime_starts": {
+                "default": 0,
+                "description": "この枝が想定するラップ帯の過去出走数",
+                "title": "Regime Starts",
+                "type": "integer"
+              },
+              "regime_top3": {
+                "default": 0,
+                "description": "この枝が想定するラップ帯の過去3着内数",
+                "title": "Regime Top3",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "horse_number",
+              "horse_name"
+            ],
+            "title": "TacticalRunnerMatch",
+            "type": "object"
+          },
+          "TacticalRunnerRisk": {
+            "additionalProperties": false,
+            "description": "特定展開枝で不利・崩壊リスクを負う馬。",
+            "properties": {
+              "horse_number": {
+                "description": "馬番",
+                "title": "Horse Number",
+                "type": "integer"
+              },
+              "horse_name": {
+                "description": "馬名",
+                "title": "Horse Name",
+                "type": "string"
+              },
+              "risk_tags": {
+                "description": "この枝で生じる戦術リスク",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Risk Tags",
+                "type": "array"
+              }
+            },
+            "required": [
+              "horse_number",
+              "horse_name"
+            ],
+            "title": "TacticalRunnerRisk",
+            "type": "object"
+          },
+          "TacticalScenarioTree": {
+            "additionalProperties": false,
+            "description": "枠並び・距離変化・過去PCI/RPCI適性に基づく非確率的戦術シナリオツリー。",
+            "properties": {
+              "semantics": {
+                "default": "deterministic_pre_race_tactical_hypotheses; branch_probabilities_not_estimated",
+                "description": "展開仮説の位置付け。各枝の確率は推定せず事実・位置モデル指標と分離する",
+                "title": "Semantics",
+                "type": "string"
+              },
+              "course_baseline_rpci": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "同コース過去完了レースの平均RPCI",
+                "title": "Course Baseline Rpci"
+              },
+              "course_baseline_lap_regime": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "同コース基準ラップ特性",
+                "title": "Course Baseline Lap Regime"
+              },
+              "is_turf_start_dirt": {
+                "default": false,
+                "description": "芝発走ダート外枠加速コースに該当するか",
+                "title": "Is Turf Start Dirt",
+                "type": "boolean"
+              },
+              "pace_pressure_index": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "序盤ペース圧指数",
+                "title": "Pace Pressure Index"
+              },
+              "lead_uncertainty_index": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "逃げ主導権の不確実性指数（0〜1）",
+                "title": "Lead Uncertainty Index"
+              },
+              "gate_geometry": {
+                "description": "全出走馬の枠並び・ラップ適性",
+                "items": {
+                  "$ref": "#/$defs/RunnerTacticalGeometry"
+                },
+                "title": "Gate Geometry",
+                "type": "array"
+              },
+              "branches": {
+                "description": "2〜4本の条件付き戦術分岐仮説",
+                "items": {
+                  "$ref": "#/$defs/TacticalBranch"
+                },
+                "title": "Branches",
+                "type": "array"
+              },
+              "counterfactual_audit_questions": {
+                "description": "反証監査（Devil's Advocate）で確認すべき具体的論点",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Counterfactual Audit Questions",
+                "type": "array"
+              }
+            },
+            "title": "TacticalScenarioTree",
+            "type": "object"
           }
         },
         "description": "脚質別ペースと、別モデルによる馬別コーナー位置分布。",
@@ -14392,6 +14947,18 @@
             "default": "separate_marginals; joint_tactical_and_pace_consistency_not_validated",
             "title": "Pace Position Consistency",
             "type": "string"
+          },
+          "tactical_tree": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TacticalScenarioTree"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "枠並び・距離伸縮・過去PCI/RPCI実績から構築した条件付き戦術分岐ツリー。枝の発生確率は推定しない"
           }
         },
         "required": [
@@ -14409,7 +14976,7 @@
       "date_detail": "対象開催日より厳密に前の確定・完全な実績を使い、同日別レースを除く。線形SQLの履歴上限は対象開催日で、JSON特徴量には現在日による制限もある。学習時の集計範囲を維持し、当時の発表版・取得時刻は復元しない。",
       "notes": "現在ロスターの同じ着順分布から勝率・2着内・3着内と4券種を返す。3頭以上のワイド的中確率の総和は3。combinationsは計200件以内。線形は未較正の標準PL、採用済みJSONは保存された較正値を使う。",
       "source_file": "src/jvdata_bridge_mcp/tools/prediction/probabilities.py",
-      "source_line": 198,
+      "source_line": 206,
       "inputSchema": {
         "properties": {
           "race_code": {
@@ -14494,6 +15061,71 @@
               "support_delta"
             ],
             "title": "HistoricalMarketDiagnostics",
+            "type": "object"
+          },
+          "PaceRegimeDiagnostics": {
+            "additionalProperties": false,
+            "description": "対象日前までの確定走から算出した前傾持続戦・後傾瞬発戦別の縮小着順品質診断。",
+            "properties": {
+              "historical_mean_pci": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "過去完了平地走の平均PCI",
+                "title": "Historical Mean Pci"
+              },
+              "sustained_pace_starts": {
+                "default": 0,
+                "description": "過去RPCI 48未満の前傾持続戦出走数",
+                "title": "Sustained Pace Starts",
+                "type": "integer"
+              },
+              "sustained_pace_quality": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "前傾持続戦でのベイズ縮小着順品質（0〜1、事前値0.5・強度3）",
+                "title": "Sustained Pace Quality"
+              },
+              "closing_sprint_starts": {
+                "default": 0,
+                "description": "過去RPCI 52超の後傾瞬発戦出走数",
+                "title": "Closing Sprint Starts",
+                "type": "integer"
+              },
+              "closing_sprint_quality": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "後傾瞬発戦でのベイズ縮小着順品質（0〜1、事前値0.5・強度3）",
+                "title": "Closing Sprint Quality"
+              },
+              "regime_tilt_direction": {
+                "default": "insufficient_lap_history",
+                "description": "sustained_pace_leaning / closing_sprint_leaning / balanced / insufficient_lap_history",
+                "title": "Regime Tilt Direction",
+                "type": "string"
+              }
+            },
+            "title": "PaceRegimeDiagnostics",
             "type": "object"
           },
           "RaceProbabilityItem": {
@@ -14752,6 +15384,18 @@
                 ],
                 "default": null,
                 "description": "線形モデルの過去市場支持を除いた診断値。独立学習・較正はしていない。市場なし採用モデルではnull"
+              },
+              "pace_regime_diagnostics": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/PaceRegimeDiagnostics"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "対象日前までの確定走から算出した前傾持続戦・後傾瞬発戦別の縮小着順品質診断。勝率は変更しない"
               },
               "prediction_source": {
                 "anyOf": [

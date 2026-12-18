@@ -13,6 +13,11 @@ from jvdata_bridge_mcp.tools.pace._normalization import normalized_running_style
 from jvdata_bridge_mcp.tools.prediction._indicator_sql import INDICATOR_MODEL_VERSION, indicator_feature_ctes
 from jvdata_bridge_mcp.tools.prediction._position_provenance import position_model_provenance
 from jvdata_bridge_mcp.tools.prediction._positions_core import POSITION_MODEL_VERSION, POSITION_SIMULATIONS
+from jvdata_bridge_mcp.tools.prediction._tactical_tree import (
+    TacticalScenarioTree,
+    fetch_prior_tactical_context,
+    synthesize_tactical_scenario_tree,
+)
 from jvdata_bridge_mcp.tools.prediction.features import (
     PREDICTION_STATEMENT_TIMEOUT_SECONDS,
 )
@@ -122,6 +127,10 @@ class SimulateRaceScenariosOutput(BaseModel):
     position_model_provenance: dict[str, object] = Field(default_factory=position_model_provenance)
     pace_input_semantics: str = "representative_running_style_and_corner1; not_early_leader_or_makuri_probability"
     pace_position_consistency: str = "separate_marginals; joint_tactical_and_pace_consistency_not_validated"
+    tactical_tree: TacticalScenarioTree | None = Field(
+        default=None,
+        description="枠並び・距離伸縮・過去PCI/RPCI実績から構築した条件付き戦術分岐ツリー。枝の発生確率は推定しない",
+    )
 
 
 _HISTORICAL_CUTOFF_DATE = "r.race_date"
@@ -334,6 +343,10 @@ def build_simulate_race_scenarios_tool(database: JvDataDatabase) -> Callable[...
         for row in rows:
             if position_unavailable_reason:
                 row["scenario_label"] = None
+        tactical_tree = None
+        if horses is not None:
+            tactical_context = await fetch_prior_tactical_context(database, race_code)
+            tactical_tree = synthesize_tactical_scenario_tree(horses, rows, lead_uncertainty_index, tactical_context)
         return SimulateRaceScenariosOutput(
             scenarios=rows,
             prediction_safe=True,
@@ -357,6 +370,7 @@ def build_simulate_race_scenarios_tool(database: JvDataDatabase) -> Callable[...
             output_granularity="style_and_horse_position" if horses is not None else "style_aggregate",
             probability_status="horse_positions_only" if horses is not None else "not_computed",
             simulation_status="horse_positions_run" if horses is not None else "unsupported_race",
+            tactical_tree=tactical_tree,
         )
 
     return simulate_race_scenarios

@@ -32,7 +32,7 @@
       "uri": "jvdata://knowledge/spec/procedures/scenario-and-output",
       "name": "spec-procedure-scenario-and-output",
       "title": "競馬予想手順：シナリオ・出力・分析の役割",
-      "description": "Base/Alternativeシナリオ分岐、穴馬の勝ち筋、分析役割分担、直前更新改訂、標準出力スキーマ。",
+      "description": "戦術分岐ツリー、ラップ帯別能力連動、穴馬の勝ち筋、エージェンティック役割分担と反証監査、直前改訂・出力スキーマ。",
       "kind": "procedure",
       "status": "published",
       "path": "spec/scenario-and-output.md",

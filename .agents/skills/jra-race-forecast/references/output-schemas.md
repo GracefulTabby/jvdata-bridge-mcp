@@ -28,7 +28,26 @@ All race artifacts are written only under `archive/forecasts/<YYYYMMDD>/<race_co
     "expected_rpci_band": "45-48 (sustained_pace)",
     "base_scenario": "Moderate-to-fast front pressure with inner-frame advantage",
     "alternative_scenario": "Burnout at 3F allows mid-pack closers",
-    "volatility": "medium"
+    "volatility": "medium",
+    "tactical_branches": [
+      {
+        "branch_id": "contested_front_duel",
+        "branch_role": "primary_structural_hypothesis",
+        "anchor_horse_numbers": [2, 8],
+        "projected_lap_regime": "sustained_pace",
+        "favored_horse_numbers": [3, 11]
+      },
+      {
+        "branch_id": "lone_lead_control",
+        "branch_role": "counter_structural_hypothesis",
+        "anchor_horse_numbers": [8],
+        "projected_lap_regime": "balanced_pace",
+        "favored_horse_numbers": [8, 4]
+      }
+    ],
+    "counterfactual_audit": [
+      "Checked inner leader #2 vs outer speed #8 trigger risk; #3 has 2/3 Top-3 under sustained RPCI <48."
+    ]
   },
   "independent_ranking": [
     {
@@ -38,6 +57,10 @@ All race artifacts are written only under `archive/forecasts/<YYYYMMDD>/<race_co
       "horse_name": "サンプルホース",
       "ability": "A",
       "fit_summary": "Same course/distance RPCI match + positive nick_lift",
+      "branch_fit": {
+        "contested_front_duel": "favored",
+        "lone_lead_control": "neutral_close_dependent"
+      },
       "support_fact_ids": ["jra-run:2026111506040310:2022100003"],
       "against_fact_ids": [],
       "unknown": ["Same-day body weight pending"],
@@ -103,7 +126,9 @@ All race artifacts are written only under `archive/forecasts/<YYYYMMDD>/<race_co
     "top3_horse_numbers": [3, 1, 8],
     "actual_rpci": 46.8,
     "actual_lap_regime": "sustained_pace",
-    "final_furlong_deceleration_seconds": 0.4
+    "final_furlong_deceleration_seconds": 0.4,
+    "realized_branch_id": "contested_front_duel",
+    "realized_branch_role": "primary_structural_hypothesis"
   },
   "evaluation_scores": {
     "top_pick_horse_number": 3,

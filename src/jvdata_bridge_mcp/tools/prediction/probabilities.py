@@ -19,6 +19,10 @@ from jvdata_bridge_mcp.tools.prediction._indicator_sql import (
     SPEED_QUALITY_WEIGHT,
     indicator_feature_ctes,
 )
+from jvdata_bridge_mcp.tools.prediction._regime_diagnostics import (
+    PaceRegimeDiagnostics,
+    fetch_pace_regime_diagnostics,
+)
 from jvdata_bridge_mcp.tools.prediction._speed_read_model import (
     ensure_speed_quality_available,
     get_speed_quality_status,
@@ -88,6 +92,10 @@ class RaceProbabilityItem(BaseModel):
     historical_market_diagnostics: HistoricalMarketDiagnostics | None = Field(
         default=None,
         description="線形モデルの過去市場支持を除いた診断値。独立学習・較正はしていない。市場なし採用モデルではnull",
+    )
+    pace_regime_diagnostics: PaceRegimeDiagnostics | None = Field(
+        default=None,
+        description="対象日前までの確定走から算出した前傾持続戦・後傾瞬発戦別の縮小着順品質診断。勝率は変更しない",
     )
     prediction_source: str | None = Field(default=None, description="予測ソース")
 
@@ -295,12 +303,15 @@ def build_predict_race_probabilities_tool(database: JvDataDatabase) -> Callable[
         distribution = finish_distribution(
             [int(r["horse_number"]) for r in rows], [float(r["win_probability"]) for r in rows]
         )
+        diagnostics_by_horse = await fetch_pace_regime_diagnostics(database, race_code)
         for row in rows:
             marginal = distribution["marginals"][int(row["horse_number"])]
             row["top2_probability"], row["top3_probability"] = (
                 marginal["top2_probability"],
                 marginal["top3_probability"],
             )
+            diag = diagnostics_by_horse.get(str(row["horse_id"]))
+            row["pace_regime_diagnostics"] = diag.model_dump() if diag is not None else None
         provenance: dict[str, object] = {
             "boundary": boundary.model_dump(),
             "current_entry_observations": observations.model_dump(),

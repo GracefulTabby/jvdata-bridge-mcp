@@ -18,6 +18,10 @@ from jvdata_bridge_mcp.tools._text import clean_whitespace, surface_from_track
 from jvdata_bridge_mcp.tools.bloodline.distance_bias import build_bloodline_distance_bias_tool
 from jvdata_bridge_mcp.tools.pace.course_profile import CourseProfileOptions, build_race_pace_course_profile_tool
 from jvdata_bridge_mcp.tools.prediction._position_provenance import position_model_provenance
+from jvdata_bridge_mcp.tools.prediction._tactical_tree import (
+    fetch_prior_tactical_context,
+    synthesize_tactical_scenario_tree,
+)
 from jvdata_bridge_mcp.tools.prediction.positions import PositionScenarioUnavailable, forecast_position_scenarios
 from jvdata_bridge_mcp.tools.race._class_facts import class_join_sql, format_class_fact_id
 from jvdata_bridge_mcp.tools.race.condition_changes import build_race_condition_change_facts_tool
@@ -447,12 +451,15 @@ def build_race_forecast_context_tool(database: JvDataDatabase) -> Callable[..., 
                 sections_out["training"] = _compact_training(sections_out["training"], facts)
             if values.get("positions"):
                 position_horses, seed, branches, pairs, uncertainty = values["positions"]
+                tactical_context = await fetch_prior_tactical_context(database, race_code)
+                tactical_tree = synthesize_tactical_scenario_tree(position_horses, [], uncertainty, tactical_context)
                 sections_out["positions"] = {
                     "horses": [h.model_dump() for h in position_horses],
                     "seed": seed,
                     "lead_uncertainty_index": uncertainty,
                     "calibration": "not_empirically_calibrated;2025_and_2026_previously_seen",
                     "model_provenance": position_model_provenance(),
+                    "tactical_tree": tactical_tree.model_dump(),
                 }
                 if include_position_branches:
                     sections_out["positions"].update(
