@@ -10,6 +10,7 @@ from jvdata_bridge_mcp.ml.distribution import finish_distribution, softmax, tick
 from jvdata_bridge_mcp.ml.features import COMPONENTS, nullable_values
 from jvdata_bridge_mcp.ml.inference import effective_temperature, predict_utilities
 from jvdata_bridge_mcp.ml.live import live_features
+from jvdata_bridge_mcp.tools.prediction._regime_diagnostics import fetch_pace_regime_diagnostics
 
 
 def _nullable(value: Any) -> Any:
@@ -35,6 +36,7 @@ async def ability_prediction(
     p = softmax(utilities, temperature)
     numbers = [int(c["horse_number"]) for c in cards]
     dist = finish_distribution(numbers, p, stage_powers=model["stage_powers"])
+    diagnostics_by_horse = await fetch_pace_regime_diagnostics(database, race_code)
     rows = []
     for i, (card, f) in enumerate(zip(cards, features, strict=True)):
         summary = provenance["summaries"][card["horse_id"]]
@@ -60,6 +62,9 @@ async def ability_prediction(
             "prediction_source": "installed_empirically_approved_market_free_model",
             "top2_probability": dist["marginals"][numbers[i]]["top2_probability"],
             "top3_probability": dist["marginals"][numbers[i]]["top3_probability"],
+            "pace_regime_diagnostics": (
+                diag.model_dump() if (diag := diagnostics_by_horse.get(str(card["horse_id"]))) is not None else None
+            ),
         }
         rows.append(row)
     rows.sort(key=lambda r: (-r["win_probability"], r["horse_number"]))

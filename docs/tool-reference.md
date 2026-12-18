@@ -933,7 +933,7 @@
 
 **注意事項**: recent_runsは説明に返す近走数。全経歴の集計は別に行う。間隔は最後に収録されたJRA出走からの日数。
 
-**実装**: [src/jvdata_bridge_mcp/tools/race/condition_changes.py:1028](../src/jvdata_bridge_mcp/tools/race/condition_changes.py#L1028)
+**実装**: [src/jvdata_bridge_mcp/tools/race/condition_changes.py:1047](../src/jvdata_bridge_mcp/tools/race/condition_changes.py#L1047)
 
 **入力**
 
@@ -2144,7 +2144,7 @@
 
 **注意事項**: 馬は直近最大15走、騎手は対象前365日以内の最大80騎乗を参照し、確認済みの発走前JC騎手変更を反映する。特定ペースでの好走確率や確定した恩恵を示すモデルではない。
 
-**実装**: [src/jvdata_bridge_mcp/tools/pace/beneficiaries.py:392](../src/jvdata_bridge_mcp/tools/pace/beneficiaries.py#L392)
+**実装**: [src/jvdata_bridge_mcp/tools/pace/beneficiaries.py:634](../src/jvdata_bridge_mcp/tools/pace/beneficiaries.py#L634)
 
 **入力**
 
@@ -2166,6 +2166,11 @@
 | `positional_specialists` | JockeyPositionSpecialist[] | いいえ | 位置取り相関を計算できた騎手のうち、相対的に安定性が高い上位候補 |
 | `uncertain_style_horses` | UncertainStyleHorse[] | いいえ | 脚質履歴が十分でない出走馬 |
 | `count` | integer | いいえ | 脚質が判定された展開恩恵候補数 |
+| `course_baseline_rpci` | number / null | いいえ | 同コース過去完了レースの平均RPCI |
+| `course_lap_regime` | string / null | いいえ | 同コース基準ラップ特性（sustained_pace / balanced_pace / closing_sprint） |
+| `sustained_pace_beneficiaries` | PaceBeneficiaryItem[] | いいえ | 前傾持続戦（RPCI<48）で浮上しやすい実績・距離短縮ショック候補 |
+| `closing_sprint_beneficiaries` | PaceBeneficiaryItem[] | いいえ | 後傾瞬発戦（RPCI>52）で浮上しやすい前残り・瞬発力候補 |
+| `front_pressure_risks` | PaceBeneficiaryItem[] | いいえ | 先行競り合い時に内枠包まれ・脚消耗リスクを負いやすい候補 |
 
 <details>
 <summary>出力の入れ子定義（3型）</summary>
@@ -2193,6 +2198,13 @@
 | `average_positions_gained` | number / null | いいえ | 対象日前の確定過去走で、最初に記録されたコーナーから最終コーナーまでに押し上げた平均順位（正の値は順位上昇） |
 | `average_fourth_corner_position` | number / null | いいえ | 対象日前の確定過去走における4コーナー平均通過順位 |
 | `average_last_three_furlongs` | number / null | いいえ | 対象日前の確定過去走における平均上がり3ハロン（秒） |
+| `average_pci` | number / null | いいえ | 対象日前の完了平地走における平均PCI（50未満=前傾持続耐性、50超=瞬発型） |
+| `sustained_pace_starts` | integer | いいえ | 対象日前のRPCI 48未満（前傾持続戦）出走数 |
+| `sustained_pace_top3` | integer | いいえ | 対象日前のRPCI 48未満（前傾持続戦）3着以内数 |
+| `closing_sprint_starts` | integer | いいえ | 対象日前のRPCI 52超（後傾瞬発戦）出走数 |
+| `closing_sprint_top3` | integer | いいえ | 対象日前のRPCI 52超（後傾瞬発戦）3着以内数 |
+| `distance_delta_meters` | integer / null | いいえ | 直近確定走からの距離増減。m |
+| `tactical_fit_tags` | string[] | いいえ | 距離短縮ショック・ラップ帯実績・先行負荷に関する構造タグ |
 
 **`UncertainStyleHorse`**
 
@@ -2474,7 +2486,7 @@
 
 **注意事項**: 代表脚質と序盤先頭を区別。ペースと位置は別の周辺モデル。速度表示の欠測で停止しない。ペース確率は未較正のためnull。位置は8〜18頭の芝・ダート平地戦（新潟芝直線1000mを除く）。
 
-**実装**: [src/jvdata_bridge_mcp/tools/prediction/scenarios.py:283](../src/jvdata_bridge_mcp/tools/prediction/scenarios.py#L283)
+**実装**: [src/jvdata_bridge_mcp/tools/prediction/scenarios.py:292](../src/jvdata_bridge_mcp/tools/prediction/scenarios.py#L292)
 
 **入力**
 
@@ -2510,9 +2522,10 @@
 | `position_model_provenance` | object | いいえ |  |
 | `pace_input_semantics` | string | いいえ |  |
 | `pace_position_consistency` | string | いいえ |  |
+| `tactical_tree` | TacticalScenarioTree / null | いいえ | 枠並び・距離伸縮・過去PCI/RPCI実績から構築した条件付き戦術分岐ツリー。枝の発生確率は推定しない |
 
 <details>
-<summary>出力の入れ子定義（5型）</summary>
+<summary>出力の入れ子定義（10型）</summary>
 
 **`AlternativeLeaderScenario`**
 
@@ -2606,6 +2619,81 @@
 | `pace_pressure_index` | number | はい | コース・距離別の実測前半3Fに対する予測標準化指数。正ほど速い |
 | `scenario_label` | string / null | いいえ | 対応範囲の相対ペース区分。対象外ならnull |
 
+**`RunnerTacticalGeometry`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `horse_number` | integer | はい | 馬番 |
+| `horse_name` | string | はい | 馬名 |
+| `frame_number` | integer / null | いいえ | 枠番 |
+| `early_expected_rank` | number | はい | 最初の記録コーナーの期待順位 |
+| `early_lead_probability` | number | はい | 最初の記録コーナーの先頭確率 |
+| `early_top3_probability` | number | はい | 最初の記録コーナーの前3頭確率 |
+| `fourth_expected_rank` | number | はい | 4コーナーの期待順位 |
+| `inside_faster_early_count` | integer | はい | 内枠側で自身より先手を取りやすい馬の頭数 |
+| `outside_faster_early_count` | integer | はい | 外枠側で序盤前3頭率が高く被せ圧力となる馬の頭数 |
+| `distance_delta_meters` | integer / null | いいえ | 前走からの距離増減。m |
+| `surface_switched` | boolean / null | いいえ | 前走からの芝ダ替わり有無 |
+| `historical_mean_pci` | number / null | いいえ | 直近完了平地走の平均PCI |
+| `sustained_regime_starts` | integer | いいえ | 過去RPCI 48未満の前傾持続戦出走数 |
+| `sustained_regime_top3` | integer | いいえ | 過去RPCI 48未満の前傾持続戦3着内数 |
+| `balanced_regime_starts` | integer | いいえ | 過去RPCI 48〜52の平均ペース戦出走数 |
+| `balanced_regime_top3` | integer | いいえ | 過去RPCI 48〜52の平均ペース戦3着内数 |
+| `sprint_regime_starts` | integer | いいえ | 過去RPCI 52超の後傾瞬発戦出走数 |
+| `sprint_regime_top3` | integer | いいえ | 過去RPCI 52超の後傾瞬発戦3着内数 |
+| `tactical_tags` | string[] | いいえ | 枠順・距離替わり・ラップ適性の構造タグ |
+
+**`TacticalBranch`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `branch_id` | string | はい | 展開仮説の識別子 |
+| `branch_role` | string | はい | 構造位置付け（primary_structural_hypothesis / counter_structural_hypothesis / tail_volatility_hypothesis） |
+| `title` | string | はい | 展開仮説の要約タイトル |
+| `anchor_horse_numbers` | integer[] | いいえ | この展開枝の起点となる馬番 |
+| `trigger_conditions` | string[] | いいえ | この枝が発生する枠並び・騎手・距離トリガー |
+| `position_model_support` | object<string, number> | いいえ | 位置分布モデルが出力する生指標の参照値（枝の発生確率ではない） |
+| `projected_lap_regime` | string | はい | 想定ラップ構造（sustained_pace / balanced_pace / closing_sprint） |
+| `expected_rpci_direction` | string | はい | コース基準RPCIとの相対方向（lower_than_course_baseline / near_course_baseline / higher_than_course_baseline） |
+| `fourth_corner_tactical_dynamics` | string | はい | 序盤の攻防から想定される4コーナーまでの隊列変化 |
+| `favored_runners` | TacticalRunnerMatch[] | いいえ | この展開枝で有利となる候補 |
+| `vulnerable_runners` | TacticalRunnerRisk[] | いいえ | この展開枝で不利になりやすい馬 |
+
+**`TacticalRunnerMatch`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `horse_number` | integer | はい | 馬番 |
+| `horse_name` | string | はい | 馬名 |
+| `match_reasons` | string[] | いいえ | この枝で浮上する根拠 |
+| `early_expected_rank` | number / null | いいえ | 基準モデル最初の記録コーナー期待順位 |
+| `fourth_expected_rank` | number / null | いいえ | 基準モデル4コーナー期待順位 |
+| `historical_mean_pci` | number / null | いいえ | 過去平均PCI |
+| `regime_starts` | integer | いいえ | この枝が想定するラップ帯の過去出走数 |
+| `regime_top3` | integer | いいえ | この枝が想定するラップ帯の過去3着内数 |
+
+**`TacticalRunnerRisk`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `horse_number` | integer | はい | 馬番 |
+| `horse_name` | string | はい | 馬名 |
+| `risk_tags` | string[] | いいえ | この枝で生じる戦術リスク |
+
+**`TacticalScenarioTree`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `semantics` | string | いいえ | 展開仮説の位置付け。各枝の確率は推定せず事実・位置モデル指標と分離する |
+| `course_baseline_rpci` | number / null | いいえ | 同コース過去完了レースの平均RPCI |
+| `course_baseline_lap_regime` | string / null | いいえ | 同コース基準ラップ特性 |
+| `is_turf_start_dirt` | boolean | いいえ | 芝発走ダート外枠加速コースに該当するか |
+| `pace_pressure_index` | number / null | いいえ | 序盤ペース圧指数 |
+| `lead_uncertainty_index` | number / null | いいえ | 逃げ主導権の不確実性指数（0〜1） |
+| `gate_geometry` | RunnerTacticalGeometry[] | いいえ | 全出走馬の枠並び・ラップ適性 |
+| `branches` | TacticalBranch[] | いいえ | 2〜4本の条件付き戦術分岐仮説 |
+| `counterfactual_audit_questions` | string[] | いいえ | 反証監査（Devil's Advocate）で確認すべき具体的論点 |
+
 </details>
 
 <a id="predict_race_probabilities"></a>
@@ -2618,7 +2706,7 @@
 
 **注意事項**: 現在ロスターの同じ着順分布から勝率・2着内・3着内と4券種を返す。3頭以上のワイド的中確率の総和は3。combinationsは計200件以内。線形は未較正の標準PL、採用済みJSONは保存された較正値を使う。
 
-**実装**: [src/jvdata_bridge_mcp/tools/prediction/probabilities.py:198](../src/jvdata_bridge_mcp/tools/prediction/probabilities.py#L198)
+**実装**: [src/jvdata_bridge_mcp/tools/prediction/probabilities.py:206](../src/jvdata_bridge_mcp/tools/prediction/probabilities.py#L206)
 
 **入力**
 
@@ -2645,7 +2733,7 @@
 | `limitations` | string[] | いいえ |  |
 
 <details>
-<summary>出力の入れ子定義（2型）</summary>
+<summary>出力の入れ子定義（3型）</summary>
 
 **`HistoricalMarketDiagnostics`**
 
@@ -2658,6 +2746,17 @@
 | `probability` | number | はい |  |
 | `support_utility` | number | はい |  |
 | `support_delta` | number | はい |  |
+
+**`PaceRegimeDiagnostics`**
+
+| 項目 | 型 | 必須キー | 説明 |
+|---|---|---|---|
+| `historical_mean_pci` | number / null | いいえ | 過去完了平地走の平均PCI |
+| `sustained_pace_starts` | integer | いいえ | 過去RPCI 48未満の前傾持続戦出走数 |
+| `sustained_pace_quality` | number / null | いいえ | 前傾持続戦でのベイズ縮小着順品質（0〜1、事前値0.5・強度3） |
+| `closing_sprint_starts` | integer | いいえ | 過去RPCI 52超の後傾瞬発戦出走数 |
+| `closing_sprint_quality` | number / null | いいえ | 後傾瞬発戦でのベイズ縮小着順品質（0〜1、事前値0.5・強度3） |
+| `regime_tilt_direction` | string | いいえ | sustained_pace_leaning / closing_sprint_leaning / balanced / insufficient_lap_history |
 
 **`RaceProbabilityItem`**
 
@@ -2692,6 +2791,7 @@
 | `top2_probability` | number / null | いいえ | 同じ着順分布から計算した2着以内率 |
 | `top3_probability` | number / null | いいえ | 同じ着順分布から計算した3着以内率。複勝発売条件とは区別 |
 | `historical_market_diagnostics` | HistoricalMarketDiagnostics / null | いいえ | 線形モデルの過去市場支持を除いた診断値。独立学習・較正はしていない。市場なし採用モデルではnull |
+| `pace_regime_diagnostics` | PaceRegimeDiagnostics / null | いいえ | 対象日前までの確定走から算出した前傾持続戦・後傾瞬発戦別の縮小着順品質診断。勝率は変更しない |
 | `prediction_source` | string / null | いいえ | 予測ソース |
 
 </details>

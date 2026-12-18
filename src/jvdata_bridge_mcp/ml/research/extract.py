@@ -34,7 +34,7 @@ EXTRACTS = {
     WHERE race_date >= DATE '2018-01-01' AND race_date < CAST(:end_date AS date)
       AND model_version='temporal-linear-v3-speed-2026-holdout'""",
     "training": """SELECT horse_id,training_date,training_time,training_center_code,training_type,
-    four_furlongs_seconds,six_furlongs_seconds,lap_200_0_seconds,quality_status
+    four_furlongs_seconds,six_furlongs_seconds,lap_400_200_seconds,lap_200_0_seconds,quality_status
     FROM jv_data.training_sessions WHERE training_date >= DATE '2017-12-01'
       AND training_date < CAST(:end_date AS date)""",
 }
@@ -97,6 +97,7 @@ async def extract(output: Path, end_date: date) -> None:
                                 "dead_heat_count",
                                 "four_furlongs_seconds",
                                 "six_furlongs_seconds",
+                                "lap_400_200_seconds",
                                 "lap_200_0_seconds",
                                 "speed_quality_raw",
                                 "speed_quality_coverage",
